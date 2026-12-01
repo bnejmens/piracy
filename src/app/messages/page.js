@@ -655,7 +655,7 @@ const createConversation = async () => {
 
   return (
     <main className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-slate-950 text-white">
-      <div className="absolute inset-0 bg-cover bg-center opacity-45" style={{ backgroundImage: "url('/images/msg-bg.webp')" }} />
+      <div className="absolute inset-0 bg-cover bg-center opacity-45" style={{ backgroundImage: "url('/images/messages-lilac-bg.webp')" }} />
       <div className="absolute inset-0 bg-slate-950/35" />
       <SiteTopbar title="Messagerie" onOpenMessages={() => {
         setScreen('conversations')
