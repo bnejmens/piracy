@@ -215,6 +215,18 @@ export default function DashboardPage() {
 
         <div className="flex items-center gap-2">
           <SoundTrigger />
+          <a
+            href="http://www.root-top.com/topsite/obsession27/in.php?ID=27814"
+            target="_blank"
+            rel="noopener"
+            aria-label="Voter pour Always sur Root-Top (nouvel onglet)"
+            title="Voter pour Always"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-amber-200/25 bg-white/10 text-amber-100 transition hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M8 21h8m-4-4v4M7 4h10v8a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 3 4m10-6h3v2a4 4 0 0 1-3 4" />
+            </svg>
+          </a>
           <NotificationsWidget />
         </div>
       </div>
