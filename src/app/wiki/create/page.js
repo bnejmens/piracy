@@ -217,7 +217,7 @@ async function reloadTree() {
     <main className="relative min-h-dvh overflow-x-hidden bg-slate-950">
       {/* BG */}
       <div className="absolute inset-0 -z-20">
-        <Image src="/images/lore-bg.webp" alt="" fill priority className="object-cover opacity-60" />
+        <Image src="/images/wiki-forest-bg.webp" alt="" fill priority className="object-cover opacity-60" />
       </div>
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-slate-950/40 via-slate-900/25 to-slate-950/50" />
 

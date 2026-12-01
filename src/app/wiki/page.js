@@ -445,7 +445,7 @@ setTree(seedTree())
 
       {/* BG */}
       <div className="absolute inset-0 -z-20">
-        <Image src="/images/lore-bg.webp" alt="" fill priority className="object-cover" />
+        <Image src="/images/wiki-forest-bg.webp" alt="" fill priority className="object-cover" />
       </div>
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-slate-950/20 via-slate-900/15 to-slate-950/35" />
 
