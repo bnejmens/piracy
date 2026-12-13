@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useRef } from "react";
 import SiteTopbar from "@/components/SiteTopbar";
+import { imageAccept, storePortrait } from "@/lib/media.mjs"
 import { optimizeAvatar } from "@/lib/optimizeAvatar";
 import { supabase } from "@/lib/supabaseClient";
 import { displayExternalImage } from "@/lib/displayExternalImage";
@@ -17,7 +18,7 @@ import Bipolar from "@/components/PersonalityTraitScale";
  * - Carnet de relations (add/delete)
  */
 
-const AVATAR_BUCKET = "avatars"; // adapte si besoin
+
 
 export default function ProfilePage() {
   const [me, setMe] = useState(null);
@@ -40,7 +41,7 @@ export default function ProfilePage() {
   const [relBusy, setRelBusy] = useState(false);
   const [relMsg, setRelMsg] = useState("");
 
-  const [imgBust, setImgBust] = useState(0); // anti-cache avatar
+
 
   const REL_TYPES = useMemo(() => ([
     { value: "love_interest", label: "Love interest" },
@@ -132,7 +133,7 @@ setAllChars(all || []);
           dialogue_color: c.dialogue_color,
           rp_search: c.rp_search ?? "",
         });
-        setImgBust(Date.now());
+  
       }
       const { data: rels } = await supabase
         .from("character_relationships")
@@ -159,7 +160,7 @@ setAllChars(all || []);
     setMyChars(list => list.map(c => c.id === data.id ? { ...c, [field]: url } : c));
     if (activeCharRef.current === data.id) {
       onChange(field, url);
-      setImgBust(Date.now());
+
       setSavedMsg('Image enregistrée ✔');
     }
   };
@@ -415,7 +416,7 @@ const canEdit = !!me?.id && ownsCurrentChar
         {/* Avatar du personnage actif : changement uniquement dans la topbar */}
         <aside className="col-span-12 min-w-0 lg:col-span-2">
           <div className="flex min-w-0 flex-col items-center gap-4 lg:sticky lg:top-4">
-            <HeroAvatar src={form.avatar_url} size={220} bust={imgBust} />
+            <HeroAvatar src={form.avatar_url} size={220} />
 
             {/* Compagnon (mini) */}
             <div className="mt-3 w-full flex flex-col items-center gap-3 rounded-2xl border border-white/15 bg-black/45 backdrop-blur-xl shadow-[0_18px_50px_rgba(0,0,0,.35)] p-4">
@@ -436,7 +437,7 @@ const canEdit = !!me?.id && ownsCurrentChar
                 {savingCompanion && <p className="mt-1 text-center text-xs text-white/60">Enregistrement…</p>}
               </div>
 
-              <HeroAvatar src={form.companion_avatar_url} size={120} bust={imgBust} />
+              <HeroAvatar src={form.companion_avatar_url} size={120} />
               <div className="w-full">
                 <label htmlFor="companion-description" className="mb-1 block text-center text-xs text-white/70">Description</label>
                 <textarea
@@ -713,9 +714,9 @@ function Labeled({ label, children }) {
   );
 }
 
-function HeroAvatar({ src, size = 200, bust = 0 }) {
+function HeroAvatar({ src, size = 200 }) {
   const S = size;
-  const safeSrc = src ? `${src}${src.includes("?") ? "&" : "?"}v=${bust}` : null;
+  const safeSrc = src || null;
   return (
     <div className="relative aspect-square w-full overflow-hidden rounded-full border border-white/20 bg-white/5 shadow-xl" style={{ maxWidth: S }}>
       {safeSrc ? (
@@ -787,22 +788,11 @@ function AvatarUploader({
     setBusy(true); setError("");
     try {
       // Réduire la taille avant l'envoi : le navigateur génère un WebP optimisé.
-      const optimized = await optimizeAvatar(file, { maxDimension: 512, quality: 0.82 });
+      const optimized = await optimizeAvatar(file, { kind: prefix, maxDimension: prefix === "avatars" ? 512 : 960, quality: 0.85 });
       // Chaque upload crée un chemin unique : un cache long ne masque jamais un nouvel avatar.
       const path = `${userId}/${charId}/${prefix}/${Date.now()}-${crypto.randomUUID()}.${optimized.extension}`;
 
-      const { error: upErr } = await supabase
-        .storage.from(AVATAR_BUCKET)
-        .upload(path, optimized.file, {
-          upsert: false,
-          contentType: optimized.file.type,
-          cacheControl: "31536000",
-        });
-      if (upErr) throw upErr;
-
-      const { data: pub } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path);
-      const url = pub?.publicUrl || "";
-      if (url) await onUploaded?.(url);
+      await storePortrait(supabase, path, optimized, onUploaded);
     } catch (e) {
       setError(e?.message || "Erreur d'upload");
     } finally {
@@ -814,7 +804,7 @@ function AvatarUploader({
     <div className="flex flex-col items-center gap-2">
       <label className="inline-flex max-w-full items-center justify-center whitespace-nowrap rounded-lg border border-white/20 bg-white/12 px-2.5 py-2 text-[11px] font-medium text-white hover:bg-white/18 sm:text-xs">
         {busy ? "Envoi…" : label}
-        <input type="file" accept="image/*" className="hidden" disabled={disabled || busy} onChange={onPick} />
+        <input type="file" accept={imageAccept} className="hidden" disabled={disabled || busy} onChange={onPick} />
       </label>
       {error && <div className="text-red-300 text-xs">{error}</div>}
     </div>

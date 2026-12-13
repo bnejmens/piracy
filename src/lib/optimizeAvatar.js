@@ -1,31 +1,18 @@
+import { inspectImage } from './media.mjs'
 /**
  * Prépare une image pour le bucket public "avatars" sans dépendance externe.
  * Utilisé uniquement côté navigateur. Les URL existantes sont conservées.
  * Les GIF animés ne sont pas convertis (on évite d'en perdre l'animation).
  */
-export async function optimizeAvatar(file, { maxDimension = 512, quality = 0.82 } = {}) {
-  if (!(file instanceof File)) throw new Error("Sélectionne une image valide.");
-  if (file.size > 20 * 1024 * 1024) {
-    throw new Error("Image trop lourde (maximum 20 Mo avant optimisation).");
-  }
-
+export async function optimizeAvatar(source, { maxDimension = 512, quality = 0.82, kind = 'avatars' } = {}) {
+  const { file, animated, limit } = await inspectImage(source, kind)
   const extensions = {
+    "image/gif": "gif",
     "image/jpeg": "jpg",
     "image/png": "png",
     "image/webp": "webp",
     "image/avif": "avif",
   };
-  if (file.type === "image/gif") {
-    // Garder l'animation sans transférer d'énormes GIF non compressés.
-    if (file.size > 1024 * 1024) {
-      throw new Error("GIF trop lourd (maximum 1 Mo). Utilise une image JPG, PNG ou WebP.");
-    }
-    return { file, extension: "gif" };
-  }
-  if (!Object.hasOwn(extensions, file.type)) {
-    throw new Error("Format non pris en charge. Utilise JPG, PNG, GIF, WebP ou AVIF.");
-  }
-
   const objectUrl = URL.createObjectURL(file);
   let image;
   try {
@@ -38,6 +25,10 @@ export async function optimizeAvatar(file, { maxDimension = 512, quality = 0.82 
 
     const maxSide = Math.max(image.naturalWidth, image.naturalHeight);
     if (!maxSide) throw new Error("Dimensions de l'image invalides.");
+    if (image.naturalWidth * image.naturalHeight > 40000000 || maxSide > 16384) {
+      throw new Error('Dimensions trop grandes. Réduis ton image à 40 mégapixels maximum.')
+    }
+    if (animated) return { file, extension: extensions[file.type] }
     const ratio = Math.min(1, maxDimension / maxSide);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
@@ -58,9 +49,10 @@ export async function optimizeAvatar(file, { maxDimension = 512, quality = 0.82 
     if (!blob) blob = await encode("image/png");
 
     const extension = blob && Object.hasOwn(extensions, blob.type) ? extensions[blob.type] : null;
-    if (!extension || (ratio === 1 && file.size <= blob.size)) {
+    if (ratio === 1 && file.size <= limit && (!extension || file.size <= blob.size)) {
       return { file, extension: extensions[file.type] };
     }
+    if (!extension || !blob.size || blob.size > limit) throw new Error('Image trop lourde après optimisation.')
     return { file: new File([blob], `avatar.${extension}`, { type: blob.type }), extension };
   } finally {
     URL.revokeObjectURL(objectUrl);

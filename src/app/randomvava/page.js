@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import SiteTopbar from "@/components/SiteTopbar"
 import { supabase } from "@/lib/supabaseClient"
+import { imageAccept, storePortrait } from "@/lib/media.mjs"
 import { optimizeAvatar } from "@/lib/optimizeAvatar"
 
 const BUCKET = "avatars"
@@ -95,50 +96,37 @@ export default function RandomVavaPage() {
       .replace(/^-+|-+$/g, "")
   }
 
-  function publicUrl(path) {
-    const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
-    return data?.publicUrl || null
-  }
-
+  const [report,setReport] = useState('')
   async function upload(files) {
-    if (!session) { alert("Connecte-toi"); return }
-    if (!slug) { alert("Choisis un slug de pool"); return }
-    if (!files?.length) return
-
+    if (!session || !slug || !files?.length || uploading) return
+    const queue = Array.from(files)
+    const failures = []
+    let saved = 0
     setUploading(true)
     try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i]
-        const optimized = await optimizeAvatar(file, { maxDimension: 800, quality: 0.83 })
-        const path = `${session.user.id}/pools/${slug}/${Date.now()}-${i}-${crypto.randomUUID()}.${optimized.extension}`
-
-        const { error: upErr } = await supabase
-          .storage.from(BUCKET)
-          .upload(path, optimized.file, {
-            contentType: optimized.file.type,
-            cacheControl: "31536000",
-            upsert: false,
+      for (const [i,file] of queue.entries()) {
+        setReport('Import '+(i+1)+' / '+queue.length)
+        try {
+          const image = await optimizeAvatar(file, { maxDimension:800, quality:0.83, kind:'pools' })
+          const path = [session.user.id,'pools',slug,crypto.randomUUID()+'.'+image.extension].join('/')
+          await storePortrait(supabase,path,image,async url=>{
+            const {error}=await supabase.from('pool_images').insert({
+              pool_slug:slug,url,title:file.name,owner_id:session.user.id,
+            })
+            if(error) throw error
           })
-        if (upErr) throw upErr
-
-        const url = publicUrl(path)
-        if (!url) throw new Error("URL publique introuvable")
-
-        // insère la ligne avec owner_id = user courant (RLS-friendly)
-        const { error: insErr } = await supabase
-          .from("pool_images")
-          .insert({ pool_slug: slug, url, title: file.name, owner_id: session.user.id })
-        if (insErr) throw insErr
+          saved++
+        } catch(e) { failures.push(file.name+' — '+(e.message || 'Import impossible')) }
       }
-      // refresh
-      await loadSlugs()
-      if (activeSlug === slug) await loadImages(slug)
-      alert("Upload OK ✅")
-    } catch (e) {
-      alert(e.message || "Upload échoué")
+      if(saved) {
+        setActiveSlug(slug)
+        setSlugInput(slug)
+        await Promise.all([loadSlugs(),loadImages(slug)])
+      }
     } finally {
+      setReport(saved+' / '+queue.length+' images enregistrées. '+failures.join(' · '))
       setUploading(false)
-      if (fileRef.current) fileRef.current.value = ""
+      if(fileRef.current) fileRef.current.value=''
     }
   }
 
@@ -198,6 +186,7 @@ export default function RandomVavaPage() {
             <div className="space-y-2">
               <label className="text-sm text-white/80">Nom de la Galerie</label>
               <input
+                disabled={uploading}
                 value={slugInput}
                 onChange={(e)=>setSlugInput(e.target.value)}
                 placeholder="Ex: Michel Michel"
@@ -211,11 +200,12 @@ export default function RandomVavaPage() {
                 ref={fileRef}
                 type="file"
                 multiple
-                accept="image/*"
+                accept={imageAccept}
                 disabled={!slug || uploading || !session}
                 onChange={(e)=>upload(e.target.files)}
                 className="block min-w-0 w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-amber-300 file:text-slate-900 file:px-3 file:py-1.5 hover:file:bg-amber-200 disabled:opacity-50"
               />
+              <div role="status" className="mt-1 max-h-16 overflow-y-auto break-words text-xs text-white/85">{report}</div>
               {!session && <div className="text-xs text-white/70">Connecte-toi pour uploader.</div>}
             </div>
           </div>
@@ -286,7 +276,7 @@ export default function RandomVavaPage() {
                       return (
                         <figure key={img.id} className="group relative rounded-lg overflow-hidden border border-white/15 bg-white/5">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={img.url} alt={img.title||""} className="w-full h-40 object-cover" />
+                          <img loading="lazy" decoding="async" src={img.url} alt={img.title||""} className="w-full h-40 object-cover" />
                           <figcaption className="p-1 text-xs text-white/80 truncate">{img.title || "Image"}</figcaption>
                           {canDelete && (
                             <button
