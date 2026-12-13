@@ -35,21 +35,10 @@ export default function HomePage() {
     return () => { active = false }
   }, [router])
 
-  const upsertProfile = async (user) => {
-    await supabase
-      .from('profiles')
-      .upsert(
-        { user_id: user.id, email: user.email ?? '' },
-        { onConflict: 'user_id' }
-      )
-  }
-
   const handleSignup = async () => {
     setErrorMsg('')
     const { error } = await supabase.auth.signUp({ email, password })
     if (error) return setErrorMsg(error.message)
-    const { data: { user } } = await supabase.auth.getUser()
-    if (user) await upsertProfile(user)
     router.push('/dashboard')
   }
 
@@ -57,8 +46,6 @@ export default function HomePage() {
     setErrorMsg('')
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) return setErrorMsg(error.message)
-    const { data: { user } } = await supabase.auth.getUser()
-    if (user) await upsertProfile(user)
     router.push('/dashboard')
   }
 

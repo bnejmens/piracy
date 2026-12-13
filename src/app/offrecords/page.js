@@ -100,7 +100,7 @@ export default function OffRecordsPage() {
         ? supabase.from('characters').select('id,name,avatar_url').in('id', ids)
         : Promise.resolve({ data: [] }),
       owners.length
-        ? supabase.from('profiles').select('user_id,pseudo').in('user_id', owners)
+        ? supabase.from('v_member_directory').select('user_id,pseudo').in('user_id', owners)
         : Promise.resolve({ data: [] }),
     ])
     const charById = new Map((charsResult.data || []).map(c => [c.id, c]))

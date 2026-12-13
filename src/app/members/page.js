@@ -54,7 +54,7 @@ if (e1) throw e1;
 
         // 2) Profils -> nom joueur
         const { data: profs, error: e2 } = await supabase
-          .from("profiles")
+          .from('v_member_directory')
           .select("user_id, pseudo");
         if (e2) throw e2;
 

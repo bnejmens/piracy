@@ -133,7 +133,7 @@ export default function DashboardPage() {
       if (!session) { router.push('/auth'); return }
 
       const { data: prof, error: e1 } = await supabase
-        .from('profiles').select('*').eq('user_id', session.user.id).maybeSingle()
+        .from('profiles').select('id,user_id,pseudo,avatar_url,genre,active_character_id,is_admin').eq('user_id', session.user.id).maybeSingle()
       if (e1) { setError(e1.message); setLoading(false); return }
       setProfile(prof)
 
@@ -163,10 +163,9 @@ export default function DashboardPage() {
   const displayName =
     character?.name?.trim()
     || profile?.pseudo?.trim()
-    || profile?.email?.split('@')[0]
     || 'Joueur'
 
-  const displayGenre  = character?.gender || profile?.gender || null
+  const displayGenre  = character?.gender || profile?.genre || null
   const displayAvatar = character?.avatar_url || profile?.avatar_url || null
   const nameClass =
     displayGenre === 'féminin'

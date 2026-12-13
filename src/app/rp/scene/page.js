@@ -149,10 +149,8 @@ export default function RPPage() {
 
   // session + profil
   const [session, setSession] = useState(null)
-  const [me, setMe] = useState(null)
 
   // identités
-  const [myIdentities, setMyIdentities] = useState([])
 
   // Persos du compte
   const [postAsCharId, setPostAsCharId] = useState(null)
@@ -320,7 +318,7 @@ async function openPosterCard(authorId, authorCharacterId) {
       let ownerName = 'Joueur';
       if (ch?.user_id) {
         const { data: owner } = await supabase
-          .from('profiles')
+          .from('v_member_directory')
           .select('pseudo')
           .eq('user_id', ch.user_id)
           .maybeSingle();
@@ -331,7 +329,7 @@ async function openPosterCard(authorId, authorCharacterId) {
     } else {
       // pas de perso : simple profil utilisateur
       const { data: p, error: e2 } = await supabase
-        .from('profiles')
+        .from('v_member_directory')
         .select('user_id, pseudo, avatar_url')
         .eq('user_id', authorId)
         .maybeSingle();
@@ -374,7 +372,7 @@ async function openPosterCard(authorId, authorCharacterId) {
             .select('name').eq('id', data.character_id).maybeSingle()
           creator = character?.name || creator
         } else if (data.owner_id) {
-          const { data: owner } = await supabase.from('profiles')
+          const { data: owner } = await supabase.from('v_member_directory')
             .select('pseudo').eq('user_id', data.owner_id).maybeSingle()
           creator = owner?.pseudo || creator
         }
@@ -441,15 +439,7 @@ async function openPosterCard(authorId, authorCharacterId) {
       setSession(session)
 
       const { data: myProfile } = await supabase
-        .from('profiles').select('*').eq('user_id', session.user.id).maybeSingle()
-      setMe(myProfile || null)
-
-      const { data: ids } = await supabase
-        .from('profiles')
-        .select('user_id, pseudo, avatar_url, email, active_character_id')
-        .eq('email', myProfile?.email ?? null)
-        .order('created_at', { ascending: true })
-      setMyIdentities(ids || [])
+        .from('profiles').select('active_character_id').eq('user_id', session.user.id).maybeSingle()
 
       // Mes personnages actifs
       const { data: chars } = await supabase

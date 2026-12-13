@@ -13,22 +13,21 @@ export async function ensureDefaultCharacter(userId) {
   if (e1) throw e1
   if (existing?.length) return // déjà ok
 
-  // On récupère le profil pour copier pseudo/avatar/bio/genre si dispo
+  // On récupère le profil pour copier pseudo/avatar/genre si dispo
   const { data: prof } = await supabase
     .from('profiles')
-    .select('pseudo, avatar_url, bio, genre, email')
+    .select('pseudo, avatar_url, genre')
     .eq('user_id', userId)
     .maybeSingle()
 
   const fallbackName =
     prof?.pseudo?.trim() ||
-    (prof?.email ? prof.email.split('@')[0] : 'Nouveau personnage')
+    'Nouveau personnage'
 
   const payload = {
     user_id: userId,
     name: fallbackName,
     avatar_url: prof?.avatar_url ?? null,
-    bio: prof?.bio ?? null,
     gender: prof?.genre ?? null,
   }
 

@@ -657,7 +657,7 @@ export default function MaraudersPresence() {
       const since = new Date(Date.now() - ONLINE_WINDOW_MS).toISOString()
 
       const { data: profiles, error } = await supabase
-        .from('profiles')
+        .from('v_member_directory')
         .select('user_id, last_seen_at')
         .gte('last_seen_at', since)
         .order('last_seen_at', { ascending: false })

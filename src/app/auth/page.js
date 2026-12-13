@@ -13,7 +13,7 @@ export default function AuthPage() {
   const [isSignup, setIsSignup] = useState(false);
 
   // Connexion
-  const [identifier, setIdentifier] = useState(''); // pseudo OU email
+  const [identifier, setIdentifier] = useState(''); // email
   const [loginPassword, setLoginPassword] = useState('');
 
   // Inscription
@@ -49,38 +49,6 @@ export default function AuthPage() {
     return () => { active = false; };
   }, [router]);
 
-  // -------- helpers --------
-  const resolveEmailFromIdentifier = async (input) => {
-    let emailLike = input?.trim().toLowerCase();
-    if (!emailLike) throw new Error('Identifiant requis');
-    if (emailLike.includes('@')) return emailLike;
-
-    // 1) Essai RPC (si créée côté DB)
-    const { data: foundEmail, error: rpcErr } = await supabase
-      .rpc('email_for_pseudo', { p_pseudo: emailLike });
-    if (!rpcErr && foundEmail) return String(foundEmail).toLowerCase();
-
-    // 2) Fallback SELECT si RPC absente
-    const { data: prof, error: selErr } = await supabase
-      .from('profiles')
-      .select('email')
-      .eq('pseudo', emailLike)
-      .maybeSingle();
-    if (selErr || !prof?.email) throw new Error('Identifiants invalides');
-    return String(prof.email).toLowerCase();
-  };
-
-  const upsertMyProfile = async (user, p) => {
-    if (!user) return;
-    const { error: profileErr } = await supabase
-      .from('profiles')
-      .upsert(
-        { user_id: user.id, email: user.email ?? '', ...(p ? { pseudo: p } : {}) },
-        { onConflict: 'user_id' }
-      );
-    if (profileErr) throw profileErr;
-  };
-
   // -------- actions --------
   const handleLogin = async () => {
     try {
@@ -90,7 +58,8 @@ export default function AuthPage() {
       if (!identifier?.trim()) throw new Error('Identifiant requis');
       if (!loginPassword) throw new Error('Mot de passe requis');
 
-      const emailToUse = await resolveEmailFromIdentifier(identifier);
+      const emailToUse = identifier.trim().toLowerCase();
+      if (!emailToUse.includes('@')) throw new Error('Utilise ton adresse email pour te connecter.');
 
       const { error } = await supabase.auth.signInWithPassword({
         email: emailToUse,
@@ -98,9 +67,6 @@ export default function AuthPage() {
       });
       if (error) throw error;
 
-      // Filet : crée/maj profil si manquant
-      const { data: { user } } = await supabase.auth.getUser();
-      await upsertMyProfile(user);
 
       router.push('/dashboard');
     } catch (e) {
@@ -124,20 +90,22 @@ export default function AuthPage() {
       if (!em.includes('@')) throw new Error('Email invalide');
       if (signupPassword.length < 8) throw new Error('Mot de passe trop court (min 8)');
 
-      // Inscription Auth (le trigger DB lira "pseudo")
-      const { error: signErr } = await supabase.auth.signUp({
+      // Inscription Auth
+      const { data: signupData, error: signErr } = await supabase.auth.signUp({
         email: em,
         password: signupPassword,
         options: {
           data: { pseudo: p, username: p }, // compat + trigger
-          // emailRedirectTo: 'https://piracy-seven.vercel.app/dashboard'
         },
       });
       if (signErr) throw signErr;
 
-      // Upsert profil de sûreté (si le trigger est désactivé/différé)
-      const { data: { user } } = await supabase.auth.getUser();
-      await upsertMyProfile(user, p);
+      // Auth crée le profil. Ne jamais transmettre son email à la table publique.
+      if (signupData.session && signupData.user) {
+        const { error: profileErr } = await supabase.from('profiles')
+          .update({ pseudo: p }).eq('user_id', signupData.user.id);
+        if (profileErr) throw profileErr;
+      }
 
       // Redirection après succès (ou direct /dashboard si tu ne valides pas l’email)
       router.push('/verification-email');
@@ -198,12 +166,12 @@ export default function AuthPage() {
             {!isSignup ? (
               // ===== Connexion =====
               <>
-                <label className="block text-sm mb-1">Identifiant (pseudo ou email)</label>
+                <label className="block text-sm mb-1">Adresse email</label>
                 <input
-                  type="text"
+                  type="email"
                   value={identifier}
                   onChange={e => setIdentifier(e.target.value)}
-                  placeholder="ex: Moonlight ou vous@mail.fr"
+                  placeholder="vous@mail.fr"
                   className="w-full mb-4 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-slate-100 placeholder-white/60 outline-none focus:ring-2 focus:ring-cyan-300/60"
                 />
 

@@ -135,7 +135,7 @@ const portraits = {}
 
 if (userIds.length) {
   const { data: accounts, error: accountsError } = await supabase
-    .from('profiles')
+    .from('v_member_directory')
     .select('user_id,pseudo,avatar_url')
     .in('user_id', userIds)
   if (!accountsError) {

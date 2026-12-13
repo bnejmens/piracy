@@ -98,7 +98,7 @@ export default function MessagesPage() {
 
         const { data: myProfile, error: eMe } = await supabase
           .from('profiles')
-          .select('*')
+          .select('user_id,pseudo,avatar_url,active_character_id')
           .eq('user_id', session.user.id)
           .maybeSingle()
         if (eMe) throw eMe
@@ -394,7 +394,7 @@ export default function MessagesPage() {
     const otherUid = myUid === ua ? ub : ua
     const c = contactsByUser.get(otherUid)
     const label = c?.name || (me && me.user_id === otherUid
-      ? (me.pseudo?.trim() || me.email?.split('@')[0] || 'Moi')
+      ? (me.pseudo?.trim() || 'Moi')
       : 'Joueur')
     return { label }
   }

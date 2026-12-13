@@ -259,7 +259,7 @@ useEffect(() => {
       if (session?.user?.id) {
         const { data: meRow } = await supabase
           .from('profiles')
-          .select('id,is_admin,pseudo,role')
+          .select('id,is_admin,pseudo')
           .eq('user_id', session.user.id)
           .maybeSingle()
         if (!ignore) setMe(meRow || null)
