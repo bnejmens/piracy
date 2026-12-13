@@ -1124,7 +1124,7 @@ style={{
 }}
         >
           {activeTopic?.is_archived ? <p className="p-4 text-amber-100">Ce RP est archivé · Lecture seule</p> :
-            draftKey ? <SceneWriter key={draftKey} draftKey={draftKey} activeTopic={activeTopic}
+            draftKey ? <SceneWriter key={draftKey} draftKey={draftKey} accountId={session.user.id} activeTopic={activeTopic}
               dialogueColor={dialogueColor} publishPost={publishPost} /> :
             <p className="p-4">{activeTopic ? 'Sélectionne un personnage pour écrire' : 'Sélectionne un sujet pour écrire'}</p>}
         </section>
@@ -1368,7 +1368,19 @@ style={{
 
 /* ----------------- composants utilitaires ----------------- */
 
-function SceneWriter({ draftKey, activeTopic, dialogueColor, publishPost }) {
+function SceneWriter({ draftKey, accountId, activeTopic, dialogueColor, publishPost }) {
+  const themeKey = 'always:rp:writer-theme:' + accountId
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem(themeKey) === 'light' ? 'light' : 'dark' }
+    catch { return 'dark' }
+  })
+
+  function chooseTheme(next) {
+    setTheme(next)
+    try { localStorage.setItem(themeKey, next) }
+    catch { /* The theme can still be changed without persistent storage. */ }
+  }
+
   const { draft, save: setRaw } = useRpDraft(draftKey)
   const raw = draft.value
   const words = useMemo(() => countWords(raw), [raw])
@@ -1515,7 +1527,7 @@ onVimeo={() => {
       </div>
       <footer className={expanded ? styles.footer : 'mt-3 flex flex-wrap items-center gap-2'}>
         <span className="text-sm tabular-nums">{words} mot{words > 1 ? 's' : ''}</span>
-        <span className={draft.error ? 'text-xs font-medium text-red-500' : 'text-xs opacity-75'} role="status">{draft.error || draft.status}</span>
+        <span data-error={!!draft.error} className={draft.error ? 'text-xs font-medium text-red-500' : 'text-xs opacity-75'} role="status">{draft.error || draft.status}</span>
         <div className="ml-auto flex items-center gap-2">
           <button type="button" disabled={!raw.trim() || publishing}
             onClick={() => {
@@ -1545,11 +1557,24 @@ onVimeo={() => {
       </button>
     </header>
     {expanded ? (
-      <dialog ref={writerRef} className={styles.writer} aria-labelledby="writer-title"
+      <dialog ref={writerRef} className={styles.writer} data-theme={theme} aria-labelledby="writer-title"
         onCancel={event => { event.preventDefault(); if (music) setMusic(false); else resize(false) }}>
         <div className={styles.bar}>
           <h2 id="writer-title">{activeTopic.title}</h2>
           <div className={styles.controls}>
+            <div className={styles.themes} role="group" aria-label="Thème de rédaction">
+              <button type="button" aria-label="Thème sombre" title="Thème sombre" aria-pressed={theme === 'dark'} onClick={() => chooseTheme('dark')}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A9 9 0 0 1 9.8 3.5a9 9 0 1 0 10.7 10.7Z" /></svg>
+                <span>Sombre</span>
+              </button>
+              <button type="button" aria-label="Thème clair" title="Thème clair" aria-pressed={theme === 'light'} onClick={() => chooseTheme('light')}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+                </svg>
+                <span>Clair</span>
+              </button>
+            </div>
             <button type="button" aria-label="Réduire le texte" disabled={size <= 15} onClick={() => setSize(size - 2)}>A−</button>
             <button type="button" aria-label="Agrandir le texte" disabled={size >= 29} onClick={() => setSize(size + 2)}>A+</button>
             <button type="button" aria-expanded={music} onClick={() => { setMusicLoaded(true); setMusic(!music) }}>♫ Playlists</button>
