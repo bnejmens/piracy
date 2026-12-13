@@ -12,27 +12,27 @@ export function countWords(source) {
 // One mounted editor per account, character and topic. Keep a session fallback
 // when persistent storage is blocked or full.
 const pending = new Map()
-function read(key) {
+function read(key, initialText) {
   if (pending.has(key)) return pending.get(key)
   try {
     const value = localStorage.getItem(key) || ''
-    return { value, saved: value, status: value ? 'Brouillon restauré' : '' }
+    return { value: value || initialText, saved: value, status: value ? 'Brouillon restauré' : '' }
   } catch {
-    return { value: '', saved: '', error: 'Stockage indisponible sur cet appareil' }
+    return { value: initialText, saved: '', error: 'Stockage indisponible sur cet appareil' }
   }
 }
 
-export function useRpDraft(key) {
-  const [draft, setDraft] = useState(() => read(key))
+export function useRpDraft(key, initialText = '') {
+  const [draft, setDraft] = useState(() => read(key, initialText))
   useEffect(() => {
     function sync(event) {
       if (event.key !== key || pending.has(key)) return
       setDraft(old => old.value === (event.newValue || '') ? old :
-        old.value ? { ...old, error: 'Brouillon modifié ailleurs. Copie ton texte avant de quitter.' } : read(key))
+        old.value ? { ...old, error: 'Brouillon modifié ailleurs. Copie ton texte avant de quitter.' } : read(key, initialText))
     }
     window.addEventListener('storage', sync)
     return () => window.removeEventListener('storage', sync)
-  }, [key])
+  }, [key, initialText])
 
   function save(value) {
     const next = { value, saved: draft.saved }

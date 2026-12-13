@@ -140,6 +140,7 @@
 .content :is(img, video, iframe, :global(.video-embed)) { max-width: 100%; }
 .content :is(img, video, iframe) { display: block; border-radius: 0.6rem; }
 .content img { height: auto; }
+.content [style*="text-align"] img { display: inline-block; vertical-align: middle; }
 .content iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; }
 
 .reader[data-theme="light"] .content span[style*="--dialogue"] {

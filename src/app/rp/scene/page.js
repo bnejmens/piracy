@@ -312,7 +312,6 @@ const [participantsIndex, setParticipantsIndex] = useState({})
 
   // Edit/Delete post
   const [editingPostId, setEditingPostId] = useState(null)
-  const [editingRaw, setEditingRaw] = useState('')
 
 
 // --- fiche "profil posteur" (perso si dispo, sinon profil user)
@@ -629,10 +628,9 @@ const loadTopics = async () => {
   const startEditPost = (p) => {
     if (activeTopic?.is_archived) return;
     setEditingPostId(p.id)
-    setEditingRaw(p.content_raw || '')
   }
-  const cancelEditPost = () => { setEditingPostId(null); setEditingRaw('') }
-  const saveEditPost = async () => {
+  const cancelEditPost = () => setEditingPostId(null)
+  const saveEditPost = async (editingRaw) => {
     if (activeTopic?.is_archived) { alert('Ce RP est archivé et ses posts ne sont plus modifiables.'); return; }
     if (!editingPostId || !editingRaw.trim()) return
  const processedHtml = DOMPurify.sanitize(bbcodeToHtml(editingRaw), {
@@ -648,7 +646,8 @@ const loadTopics = async () => {
       .single()
     if (error) { alert(error.message); return }
     setPosts(ps => ps.map(p => p.id === editingPostId ? data : p))
-    cancelEditPost()
+    setEditingPostId(current => current === editingPostId ? null : current)
+    return true
   }
   const deletePost = async (postId) => {
     if (activeTopic?.is_archived) { alert('Ce RP est archivé et ses posts ne peuvent plus être supprimés.'); return; }
@@ -1151,7 +1150,7 @@ style={{
         >
           {activeTopic?.is_archived ? <p className="p-4 text-amber-100">Ce RP est archivé · Lecture seule</p> :
             draftKey ? <SceneWriter key={draftKey} draftKey={draftKey} theme={theme} themeControls={themeControls} activeTopic={activeTopic}
-              dialogueColor={dialogueColor} publishPost={publishPost} /> :
+              dialogueColor={dialogueColor} onSubmitPost={publishPost} /> :
             <p className="p-4">{activeTopic ? 'Sélectionne un personnage pour écrire' : 'Sélectionne un sujet pour écrire'}</p>}
         </section>
         
@@ -1224,29 +1223,13 @@ style={{
                     )}
                   </div>
 
-                  {editingPostId === p.id ? (
-                    <div className="space-y-2">
-                      <textarea
-                        className="w-full min-h-[140px] rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-white placeholder-white/60 outline-none focus:ring-2 focus:ring-amber-300/60"
-                        value={editingRaw}
-                        onChange={(e) => setEditingRaw(e.target.value)}
-                      />
-                      <div className="flex gap-2 justify-end">
-                        <button
-                          onClick={cancelEditPost}
-                          className="rounded-md border border-white/20 bg-white/10 text-white px-3 py-1.5 hover:bg-white/15"
-                        >
-                          Annuler
-                        </button>
-                        <button
-                          onClick={saveEditPost}
-                          disabled={!editingRaw.trim()}
-                          className="rounded-md bg-amber-300 text-slate-900 px-3 py-1.5 font-medium disabled:opacity-50"
-                        >
-                          Enregistrer
-                        </button>
-                      </div>
-                    </div>
+                  {editingPostId === p.id && mine && !activeTopic?.is_archived ? (
+                    <SceneWriter key={p.id}
+                      draftKey={`always:rp:edit:${session.user.id}:${activeTopic.id}:${p.id}`}
+                      activeTopic={activeTopic} theme={theme} themeControls={themeControls}
+                      dialogueColor={dialogueColors[p.author_character_id] || '#e6d4a7'}
+                      initialText={p.content_raw ?? ''} onCancelEdit={cancelEditPost}
+                      onSubmitPost={saveEditPost} />
                   ) : (
                     <>
                       <div
@@ -1374,6 +1357,13 @@ style={{
 
   .rp-preview ul, .rp-posts .rp-body ul { list-style: disc; padding-left: 1.5em; }
   .rp-preview ol, .rp-posts .rp-body ol { list-style: decimal; padding-left: 1.5em; }
+  /* Les images en bloc ignorent le text-align du BBCode. */
+  .rp-preview [style*="text-align"] img,
+  .rp-posts .rp-body [style*="text-align"] img {
+    display: inline-block;
+    vertical-align: middle;
+  }
+
   .rp-preview img,
   .rp-preview iframe {
     max-width: 100%;
@@ -1400,8 +1390,9 @@ style={{
 
 /* ----------------- composants utilitaires ----------------- */
 
-function SceneWriter({ draftKey, theme, themeControls, activeTopic, dialogueColor, publishPost }) {
-  const { draft, save: setRaw } = useRpDraft(draftKey)
+function SceneWriter({ draftKey, theme, themeControls, activeTopic, dialogueColor, onSubmitPost, initialText = '', onCancelEdit }) {
+  const editing = Boolean(onCancelEdit)
+  const { draft, save: setRaw } = useRpDraft(draftKey, initialText)
   const raw = draft.value
   const words = useMemo(() => countWords(raw), [raw])
   const [expanded, setExpanded] = useState(false)
@@ -1450,13 +1441,20 @@ function SceneWriter({ draftKey, theme, themeControls, activeTopic, dialogueColo
     field.scrollTop = scroll
   }, [expanded])
 
+  function discardEdit() {
+    if (publishing) return
+    if (raw !== initialText && !window.confirm('Abandonner les modifications de cette réponse ?')) return
+    setRaw('')
+    onCancelEdit()
+  }
+
   async function submit() {
     if (publishing || !raw.trim()) return
     setPublishing(true)
     try {
-      if (await publishPost(raw)) {
+      if (await onSubmitPost(raw)) {
         setRaw('')
-        if (expanded && writerRef.current) resize(false)
+        if (!editing && expanded && writerRef.current) resize(false)
       }
     } finally { setPublishing(false) }
   }
@@ -1577,7 +1575,9 @@ onVimeo={() => {
       <footer className={expanded ? styles.footer : 'mt-3 flex flex-wrap items-center gap-2'}>
         <span className="text-sm tabular-nums">{words} mot{words > 1 ? 's' : ''}</span>
         <span data-error={!!draft.error} className={draft.error ? 'text-xs font-medium text-red-500' : 'text-xs opacity-75'} role="status">{draft.error || draft.status}</span>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {editing && <button type="button" disabled={publishing} onClick={discardEdit}
+            className="rounded-lg px-3 py-2 text-sm disabled:opacity-50">Annuler</button>}
           <button type="button" disabled={!raw.trim() || publishing}
             onClick={() => {
               setPreview(DOMPurify.sanitize(bbcodeToHtml(raw), {
@@ -1589,7 +1589,7 @@ onVimeo={() => {
             className="rounded-lg border border-current/20 px-3 py-2 text-sm disabled:opacity-50">Prévisualiser</button>
           <button type="button" onClick={submit} disabled={!raw.trim() || publishing}
             className={expanded ? styles.publish : 'rounded-lg bg-amber-300 px-3 py-2 font-medium text-slate-900 hover:bg-amber-200 disabled:opacity-50'}>
-            {publishing ? 'Publication…' : 'Publier'}
+            {editing ? (publishing ? 'Enregistrement…' : 'Enregistrer') : (publishing ? 'Publication…' : 'Publier')}
           </button>
         </div>
       </footer>
@@ -1597,7 +1597,7 @@ onVimeo={() => {
   )
   return <>
     <header className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#32263f]/80 px-4 py-1.5 text-white/90">
-      <h2 className="truncate text-sm font-medium">Rédiger une réponse</h2>
+      <h2 className="truncate text-sm font-medium">{editing ? 'Modifier la réponse' : 'Rédiger une réponse'}</h2>
       <button type="button" disabled={publishing} aria-haspopup="dialog" onClick={() => resize(true)}
         className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-100/20 px-3 py-1 text-sm text-amber-100 hover:bg-white/10">
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -1609,7 +1609,7 @@ onVimeo={() => {
       <dialog ref={writerRef} className={styles.writer} data-theme={theme} aria-labelledby="writer-title"
         onCancel={event => { event.preventDefault(); if (music) setMusic(false); else resize(false) }}>
         <div className={styles.bar}>
-          <h2 id="writer-title">{activeTopic.title}</h2>
+          <h2 id="writer-title">{editing && 'Modification · '}{activeTopic.title}</h2>
           <div className={styles.controls}>
             {themeControls}
             <button type="button" aria-label="Réduire le texte" disabled={size <= 15} onClick={() => setSize(size - 2)}>A−</button>
