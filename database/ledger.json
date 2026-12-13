@@ -1,0 +1,44 @@
+[
+  {
+    "version": "20261213103451",
+    "name": "restrict_rp_reads_to_authenticated",
+    "file": "20261213_00_rp_read_permissions.sql",
+    "sha256": "c828bf030268abc5edb9f247d8fe0ff810644753815647954a071d088e789d23"
+  },
+  {
+    "version": "20261213111330",
+    "name": "always_member_directory",
+    "file": "20261213_01_member_directory.sql",
+    "sha256": "66e5dc2c421cf4ddd7dbd0f9affa5750b8319115798b7dd5ffc8eee19e960704"
+  },
+  {
+    "version": "20261213111552",
+    "name": "character_dialogue_color",
+    "file": "20261213_03_character_dialogue_color.sql",
+    "sha256": "39cc2144c14b6b318490292cb626f94c92addff99fb00c09516c48fca682d67e"
+  },
+  {
+    "version": "20261213111631",
+    "name": "always_profile_permissions",
+    "file": "20261213_02_profile_permissions.sql",
+    "sha256": "ab56b2f5613d343305ae810030c60856eb81417ea7f6dd11325fb81d34ed956b"
+  },
+  {
+    "version": "20261213112754",
+    "name": "always_account_handle_login",
+    "file": "20261213_03_account_handle_login.sql",
+    "sha256": "2f8abd465f08745440a55c18403ba686e77a5c0fe132b3641d98387de4f885b9"
+  },
+  {
+    "version": "20261213125149",
+    "name": "always_inbox_rp_performance",
+    "file": "20261213_04_inbox.sql",
+    "sha256": "1ed6e95d0e2fb8f232caca9eb83b313b1075b84fa0b1cf64ede77ebc73d55462"
+  },
+  {
+    "version": "20261213175731",
+    "name": "always_media_controls",
+    "file": "20261213_05_media.sql",
+    "sha256": "6834be7666032d8890b012b91592d46be78beaa4d05e22abca2c3efbddb788c0"
+  }
+]

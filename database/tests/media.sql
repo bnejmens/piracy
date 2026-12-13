@@ -1,3 +1,4 @@
+begin;
 set local role authenticated;
 do $$
 begin
@@ -12,3 +13,4 @@ begin
 end $$;
 reset role;
 select count(*)=0 as empty_attachments from storage.objects where bucket_id='attachments';
+rollback;

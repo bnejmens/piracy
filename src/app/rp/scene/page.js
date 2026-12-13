@@ -1,45 +1,20 @@
 // src/app/rp/scene/page.js
 'use client'
 
+import { activeCharacter as resolveActive, characterDraftKey } from '@/lib/characters.mjs'
+
+import { useLayoutEffect, useEffect, useRef, useState } from 'react'
 import styles from './writer.module.css'
-import ImageDialog, { imageUrl, renderImage } from './ImageDialog'
-import SoundTrigger from '@/components/audio/SoundTrigger'
-import WritingMusic from './WritingMusic'
-import { countWords, useRpDraft } from './useRpDraft'
-import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
-import ColorPalette from '@/components/ColorPalette'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import DOMPurify from 'isomorphic-dompurify'
+import { formatPost, sanitizePost } from './postContent'
+import SceneWriter from './SceneWriter'
+import PostHeader from './PostHeader'
+import ProfileModal from './ProfileModal'
 import { supabase } from '@/lib/supabaseClient'
 import YouTubePlaylistPlayer from '@/components/offrecords/YouTubePlaylistPlayer'
-import Bipolar from '@/components/PersonalityTraitScale'
 import SiteTopbar, { CHARACTER_EVENT } from '@/components/SiteTopbar'
 import RpInvestigation from '@/components/RpInvestigation'
 import RpPostReader from '@/components/RpPostReader'
-
- // Autoriser uniquement les iframes de Youtube/Vimeo (et durcir leurs attributs)
- const IFRAME_HOST_OK = /(^|\.)((youtube\.com)|(youtube-nocookie\.com)|(youtu\.be)|(player\.vimeo\.com))$/i;
- DOMPurify.addHook('uponSanitizeElement', (node, data) => {
-   if (data.tagName === 'iframe') {
-     const src = node.getAttribute('src') || '';
-     let hostOk = false;
-     try {
-       const u = new URL(src, 'https://x');
-       hostOk = IFRAME_HOST_OK.test(u.hostname);
-     } catch {}
-     if (!hostOk) {
-       node.parentNode && node.parentNode.removeChild(node);
-       return;
-     }
-     node.setAttribute('loading', 'lazy');
-     node.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-     node.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
-     node.setAttribute('frameborder', '0');
-     node.setAttribute('allowfullscreen', '');
-     // largeur responsive gérée en CSS; on n'impose pas width/height ici
-   }
- });
 
 /* ------------ Réglages “verre flou” ------------ */
 const GLASS = {
@@ -52,99 +27,6 @@ const GLASS = {
 const frost = v => ({ backgroundColor: v.bg, backdropFilter: `blur(${v.blur})`, WebkitBackdropFilter: `blur(${v.blur})` })
 
 /* -------------------- BBCode -> HTML -------------------- */
-function bbcodeToHtml(src) {
-  if (!src) return ''
-  // 3.a) Capturer les iframes « bruts » collés par l’utilisateur (YouTube/Vimeo only)
-  let s = src.replace(/<iframe([^>]*)src=["']([^"']+)["']([^>]*)>\s*<\/iframe>/gi,
-   (_, pre, url, post) => {
-     const attrs = `${pre} ${post}`.toLowerCase();
-     const w = (attrs.match(/\bwidth=["']?(\d{2,4})["']?/)||[])[1];
-     const h = (attrs.match(/\bheight=["']?(\d{2,4})["']?/)||[])[1];
-     const opts = [
-       w ? `width=${w}` : null,
-       h ? `height=${h}` : null
-     ].filter(Boolean).join(' ');
-     if (/youtube|youtu\.be|youtube-nocookie/i.test(url)) return `[youtube ${opts}]${url}[/youtube]`.trim();
-     if (/vimeo\.com/i.test(url)) return `[vimeo ${opts}]${url}[/vimeo]`.trim();
-     return '';
-   }
- );
-  // 3.b) Échapper le reste normalement
-  s = s.replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  s = s.replace(/\[b\]([\s\S]*?)\[\/b\]/gi, '<strong>$1</strong>')
-  s = s.replace(/\[i\]([\s\S]*?)\[\/i\]/gi, '<em>$1</em>')
-  s = s.replace(/\[u\]([\s\S]*?)\[\/u\]/gi, '<u>$1</u>')
-  s = s.replace(/\[s\]([\s\S]*?)\[\/s\]/gi, '<s>$1</s>')
-  s = s.replace(/\[h2\]([\s\S]*?)\[\/h2\]/gi, '<h2>$1</h2>')
-  s = s.replace(/\[hr\]/gi, '<hr/>')
-  s = s.replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, '<blockquote>$1</blockquote>')
-  s = s.replace(/\[code\]([\s\S]*?)\[\/code\]/gi, '<pre><code>$1</code></pre>')
-  s = s.replace(/\[color=([#a-z0-9]+)\]([\s\S]*?)\[\/color\]/gi, '<span style="color:$1">$2</span>')
-  s = s.replace(/\[size=(\d{1,2})\]([\s\S]*?)\[\/size\]/gi, (_, n, inner) => `<span style="font-size:${Math.max(10,Math.min(+n,48))}px">${inner}</span>`)
-  s = s.replace(/\[center\]([\s\S]*?)\[\/center\]/gi, '<div style="text-align:center">$1</div>')
-  s = s.replace(/\[left\]([\s\S]*?)\[\/left\]/gi,   '<div style="text-align:left">$1</div>')
-  s = s.replace(/\[right\]([\s\S]*?)\[\/right\]/gi, '<div style="text-align:right">$1</div>')
-  s = s.replace(/\[ul\]([\s\S]*?)\[\/ul\]/gi, (_, body) => `<ul>${body.replace(/\[li\]([\s\S]*?)\[\/li\]/gi,'<li>$1</li>')}</ul>`)
-  s = s.replace(/\[ol\]([\s\S]*?)\[\/ol\]/gi, (_, body) => `<ol>${body.replace(/\[li\]([\s\S]*?)\[\/li\]/gi,'<li>$1</li>')}</ol>`)
-  s = s.replace(/\[url=(https?:\/\/[^\]]+)\]([\s\S]*?)\[\/url\]/gi, '<a href="$1" target="_blank" rel="noopener noreferrer">$2</a>')
- // Si un [youtube]/[vimeo] est entouré par [center], convertir en option align=center
- s = s.replace(/\[center\]\s*(\[youtube[^\]]*\][\s\S]*?\[\/youtube\])\s*\[\/center\]/gi,
-   (_, inner) => inner.replace(/\[youtube(\s+[^\]]+)?\]/i, (m, opts='') => `[youtube align=center${opts||''}]`)
- );
- s = s.replace(/\[center\]\s*(\[vimeo[^\]]*\][\s\S]*?\[\/vimeo\])\s*\[\/center\]/gi,
-   (_, inner) => inner.replace(/\[vimeo(\s+[^\]]+)?\]/i, (m, opts='') => `[vimeo align=center${opts||''}]`)
- );
-  s = s.replace(/\[img(?:\s+([^\]]*))?\](https?:\/\/[^\[\]]+)\[\/img\]/gi, renderImage)
-  // 3.c) BBCode YouTube/Vimeo → iframe propre (nocookie pour YouTube)
-  s = s.replace(/\[youtube(?:\s+([^\]]+))?\]([\s\S]*?)\[\/youtube\]/gi, (_, opts, raw) => {
-    const url = String(raw).trim();
-    // Essayer d’extraire l'ID si on nous donne une URL « watch », « youtu.be », etc.
-    const m = url.match(/(?:v=|\/embed\/|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{6,})/);
-    const id = m ? m[1] : null;
-    const src = id ? `https://www.youtube-nocookie.com/embed/${id}` : url;
-   // parse options: width=..., height=..., align=left|center|right
-   const o = Object.fromEntries(String(opts||'').split(/\s+/).map(kv => kv.split('=').map(x=>x?.trim())).filter(x=>x[0]));
-   const w = o.width && /^\d+$/.test(o.width) ? `${o.width}px` : null;
-   const h = o.height && /^\d+$/.test(o.height) ? `${o.height}px` : null;
-   const align = /^(left|center|right)$/.test(o.align||'') ? o.align : null;
-   // 🔧 Inline styles fort priorité (comme pour Vimeo)
-   const wrapStyles = [];
-   if (w) wrapStyles.push(`width:${w}`);
-   if (align === 'center') { wrapStyles.push('margin-left:auto','margin-right:auto'); }
-   if (align === 'right')  { wrapStyles.push('margin-left:auto'); }
-   const wrapStyle = wrapStyles.join(';');
-   const dataAlign = align ? ` data-align="${align}"` : '';
-   const dataFixed = (w || h) ? ` data-fixed="true"` : '';
-   const iframeStyle = [h ? `height:${h}` : null].filter(Boolean).join(';');
-   return `<div class="video-embed"${dataAlign}${dataFixed}${wrapStyle ? ` style="${wrapStyle}"` : ''}><iframe src="${src}" title="YouTube video player"${iframeStyle ? ` style="${iframeStyle}"` : ''}></iframe></div>`;
-  });
-  s = s.replace(/\[vimeo(?:\s+([^\]]+))?\]([\s\S]*?)\[\/vimeo\]/gi, (_, opts, raw) => {
-    const url = String(raw).trim();
-    // On accepte directement les URLs player.vimeo.com (sinon l’utilisateur colle l'URL de partage → à convertir côté UX si besoin)
-    const o = Object.fromEntries(String(opts||'').split(/\s+/).map(kv => kv.split('=').map(x=>x?.trim())).filter(x=>x[0]));
-   const w = o.width && /^\d+$/.test(o.width) ? `${o.width}px` : null;
-   const h = o.height && /^\d+$/.test(o.height) ? `${o.height}px` : null;
-   const align = /^(left|center|right)$/.test(o.align||'') ? o.align : null;
-   // style inline prioritaire (évite les overrides de .prose)
-  const wrapStyles = [];
-  if (w) wrapStyles.push(`width:${w}`);
-  if (align === 'center') { wrapStyles.push('margin-left:auto','margin-right:auto'); }
-  if (align === 'right')  { wrapStyles.push('margin-left:auto'); }
-  const wrapStyle = wrapStyles.join(';');
-  const dataAlign = align ? ` data-align="${align}"` : '';
-   const dataFixed = (w || h) ? ` data-fixed="true"` : '';
-   const iframeStyle = [h ? `height:${h}` : null].filter(Boolean).join(';');
-   return `<div class="video-embed"${dataAlign}${dataFixed}${wrapStyle ? ` style="${wrapStyle}"` : ''}><iframe src="${url}" title="Vimeo player"${iframeStyle ? ` style="${iframeStyle}"` : ''}></iframe></div>`;
-  });
-  s = s.replace(/\r?\n/g, '<br/>')
-  return s
-}
- const ALLOWED_TAGS = ['a','b','strong','i','em','u','s','blockquote','pre','code','span','div','ul','ol','li','br','hr','img','h2','p','iframe']
- const ALLOWED_ATTR = [
-   'href','target','rel','style','src','alt','title','width','height',
-   // iframe
-   'allow','allowfullscreen','frameborder','referrerpolicy','loading'
- ];
 const POSTS_PER_PAGE = 20
 const POST_COLUMNS = 'id, topic_id, author_id, author_character_id, content_raw, content_html, created_at'
 
@@ -201,11 +83,7 @@ export default function RPPage() {
   function prepareReaderPost(post) {
     return {
       ...post,
-      html: DOMPurify.sanitize(post.content_html || '', {
-        ALLOWED_TAGS, ALLOWED_ATTR,
-        ADD_TAGS: ['iframe'],
-        ADD_ATTR: ['allow', 'allowfullscreen', 'frameborder', 'referrerpolicy', 'loading'],
-      }),
+      html: sanitizePost(post.content_html),
     }
   }
 
@@ -307,8 +185,7 @@ const [places, setPlaces] = useState([])
 const [zones, setZones] = useState([])
 const [participantsIndex, setParticipantsIndex] = useState({})
 
-  const draftKey = session?.user?.id && activeTopic?.id && postAsCharId
-    ? `always:rp:draft:${session.user.id}:${postAsCharId}:${activeTopic.id}` : null
+  const draftKey = characterDraftKey(session?.user?.id, postAsCharId, activeTopic?.id)
 
   // Edit/Delete post
   const [editingPostId, setEditingPostId] = useState(null)
@@ -463,7 +340,7 @@ async function openPosterCard(authorId, authorCharacterId) {
         .eq('is_archived', false)
         .order('created_at', { ascending: false })
       setDialogueColors(Object.fromEntries((chars || []).map(c => [c.id, c.dialogue_color])))
-      setPostAsCharId(chars?.find(c => c.is_active)?.id || chars?.find(c => c.id === myProfile?.active_character_id)?.id || chars?.[0]?.id || null)
+      setPostAsCharId(resolveActive(chars,myProfile?.active_character_id)?.id || null)
 
       await loadTopics()
     }
@@ -547,7 +424,7 @@ const loadTopics = async () => {
         .range(offset, offset + POSTS_PER_PAGE - 1)
       if (request !== postsRequest.current) return
       if (error) throw error
-      setPosts(data || [])
+      setPosts((data || []).map(post => ({...post, content_html:sanitizePost(post.content_html)})))
       setPostPage({ topicId, number, total, toEnd })
     } catch (error) {
       if (request === postsRequest.current) setPostsError(error.message || 'Impossible de charger les réponses.')
@@ -579,11 +456,7 @@ const loadTopics = async () => {
       return
     }
 
- const processedHtml = DOMPurify.sanitize(bbcodeToHtml(raw), {
-   ALLOWED_TAGS, ALLOWED_ATTR,
-   ADD_TAGS: ['iframe'],
-   ADD_ATTR: ['allow','allowfullscreen','frameborder','referrerpolicy','loading']
- })
+ const processedHtml = formatPost(raw)
     const payload = {
       topic_id: activeTopic.id,
       author_id: session.user.id,
@@ -633,11 +506,7 @@ const loadTopics = async () => {
   const saveEditPost = async (editingRaw) => {
     if (activeTopic?.is_archived) { alert('Ce RP est archivé et ses posts ne sont plus modifiables.'); return; }
     if (!editingPostId || !editingRaw.trim()) return
- const processedHtml = DOMPurify.sanitize(bbcodeToHtml(editingRaw), {
-   ALLOWED_TAGS, ALLOWED_ATTR,
-   ADD_TAGS: ['iframe'],
-   ADD_ATTR: ['allow','allowfullscreen','frameborder','referrerpolicy','loading']
- })
+ const processedHtml = formatPost(editingRaw)
     const { data, error } = await supabase
       .from('rp_posts')
       .update({ content_raw: editingRaw, content_html: processedHtml })
@@ -645,7 +514,7 @@ const loadTopics = async () => {
       .select('id, topic_id, author_id, author_character_id, content_raw, content_html, created_at')
       .single()
     if (error) { alert(error.message); return }
-    setPosts(ps => ps.map(p => p.id === editingPostId ? data : p))
+    setPosts(ps => ps.map(p => p.id === editingPostId ? {...data, content_html:sanitizePost(data.content_html)} : p))
     setEditingPostId(current => current === editingPostId ? null : current)
     return true
   }
@@ -1188,6 +1057,7 @@ style={{
 
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <PostHeader
+  knownAuthor={participantsIndex[activeTopic.id]?.find(person => person.id === p.author_character_id)}
   authorCharacterId={p.author_character_id}
   createdAt={p.created_at}
   onAvatarClick={p.author_character_id ? () => openPosterCard(p.author_id, p.author_character_id) : undefined}
@@ -1277,7 +1147,7 @@ style={{
   <RpPostReader key={reader.postId} theme={theme} themeControls={themeControls} palette={styles.readerPalette} title={activeTopic?.title} initialPosts={reader.posts}
     startPostId={reader.postId} hasPrevious={reader.hasPrevious} hasNext={reader.hasNext}
     loadPosts={(direction, boundary) => loadReaderPosts(reader.topicId, direction, boundary)}
-    renderByline={post => <PostHeader authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
+    renderByline={post => <PostHeader knownAuthor={participantsIndex[post.topic_id]?.find(person => person.id === post.author_character_id)} authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
     textSize={readerTextSize} onTextSizeChange={setReaderTextSize} onClose={closePostReader} />
 )}
 
@@ -1387,582 +1257,3 @@ style={{
     </main>
   )
 }
-
-/* ----------------- composants utilitaires ----------------- */
-
-function SceneWriter({ draftKey, theme, themeControls, activeTopic, dialogueColor, onSubmitPost, initialText = '', onCancelEdit }) {
-  const editing = Boolean(onCancelEdit)
-  const { draft, save: setRaw } = useRpDraft(draftKey, initialText)
-  const raw = draft.value
-  const words = useMemo(() => countWords(raw), [raw])
-  const [expanded, setExpanded] = useState(false)
-  const [size, setSize] = useState(19)
-  const [music, setMusic] = useState(false)
-  const [musicLoaded, setMusicLoaded] = useState(false)
-  const [showPalette, setShowPalette] = useState(false)
-  const [publishing, setPublishing] = useState(false)
-  const [preview, setPreview] = useState(null)
-  const textareaRef = useRef(null)
-  const writerRef = useRef(null)
-  const previewRef = useRef(null)
-  const [imageTarget, setImageTarget] = useState(null)
-  function openImage() {
-    const { selectionStart: start, selectionEnd: end } = textareaRef.current
-    const url = imageUrl(raw.slice(start, end))
-    setImageTarget({ url, start: url ? start : end, end })
-  }
-
-  function insertImage(code) {
-    const { start, end } = imageTarget
-    setRaw(raw.slice(0, start) + code + raw.slice(end))
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus()
-      textareaRef.current?.setSelectionRange(start + code.length, start + code.length)
-    })
-  }
-  const position = useRef(null)
-
-  function resize(open) {
-    const field = textareaRef.current
-    position.current = [field.selectionStart, field.selectionEnd, field.scrollTop]
-    setExpanded(open)
-    setMusic(false)
-    setMusicLoaded(false)
-    setShowPalette(false)
-  }
-
-  useLayoutEffect(() => {
-    if (expanded) writerRef.current.showModal()
-    if (!position.current) return
-    const [start, end, scroll] = position.current
-    const field = textareaRef.current
-    field.focus({ preventScroll: true })
-    field.setSelectionRange(start, end)
-    field.scrollTop = scroll
-  }, [expanded])
-
-  function discardEdit() {
-    if (publishing) return
-    if (raw !== initialText && !window.confirm('Abandonner les modifications de cette réponse ?')) return
-    setRaw('')
-    onCancelEdit()
-  }
-
-  async function submit() {
-    if (publishing || !raw.trim()) return
-    setPublishing(true)
-    try {
-      if (await onSubmitPost(raw)) {
-        setRaw('')
-        if (!editing && expanded && writerRef.current) resize(false)
-      }
-    } finally { setPublishing(false) }
-  }
-
-  const insertAroundSelection = (before, after, payload='', selectPlaceholder=false) => {
-    const ta = textareaRef.current
-    if (!ta) { setRaw(raw + before + payload + after); return }
-    const start = ta.selectionStart ?? raw.length
-    const end   = ta.selectionEnd   ?? raw.length
-    const pre   = raw.slice(0, start)
-    const mid   = raw.slice(start, end) || payload
-    const post  = raw.slice(end)
-    const next  = `${pre}${before}${mid}${after}${post}`
-    setRaw(next)
-    const pos = (pre + before + mid).length
-    requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(selectPlaceholder && start === end ? pos - mid.length : pos, pos) })
-  }
-
-
-  function insertList(tag) {
-    const ta = textareaRef.current
-    const selected = raw.slice(ta.selectionStart, ta.selectionEnd)
-    const items = (selected || '…').split('\n').map(line => '[li]' + line + '[/li]').join('')
-    const code = '[' + tag + ']' + items + '[/' + tag + ']'
-    const start = ta.selectionStart
-    setRaw(raw.slice(0, start) + code + raw.slice(ta.selectionEnd))
-    requestAnimationFrame(() => {
-      ta.focus()
-      const pos = start + (selected ? code.length : code.indexOf('…'))
-      ta.setSelectionRange(pos, pos + (selected ? 0 : 1))
-    })
-  }
-
-  const editor = (
-    <div className={expanded ? styles.sheet : 'min-h-0 overflow-y-auto p-3 sm:p-4'}>
-      <div inert={publishing ? true : undefined} className={expanded ? styles.work : 'min-w-0 space-y-3'}>
-        <div className={expanded ? styles.tools : 'relative z-20 rounded-lg border border-white/10 bg-white/10 backdrop-blur-md'}>
-          <div className="p-2">
-    <EditorToolbar
-      dialogueColor={dialogueColor}
-      onDialogue={() => insertAroundSelection(`[color=${dialogueColor}]"`, '"[/color]', 'xxx', true)}
-      onNpcDialogue={() => insertAroundSelection('[b]"', '"[/b]', 'xxx', true)}
-      onBold={() => insertAroundSelection('[b]','[/b]')}
-      onItalic={() => insertAroundSelection('[i]','[/i]')}
-      onUnderline={() => insertAroundSelection('[u]','[/u]')}
-      onStrike={() => insertAroundSelection('[s]','[/s]')}
-      onQuote={() => insertAroundSelection('[quote]','[/quote]')}
-      onCode={() => insertAroundSelection('[code]','[/code]')}
-      onUL={() => insertList('ul')}
-      onOL={() => insertList('ol')}
-      onCenter={() => insertAroundSelection('[center]','[/center]')}
-      onLeft={() => insertAroundSelection('[left]','[/left]')}
-      onRight={() => insertAroundSelection('[right]','[/right]')}
-      onH2={() => insertAroundSelection('[h2]','[/h2]')}
-      onHR={() => insertAroundSelection('[hr]','')}
-      onSize={() => insertAroundSelection('[size=18]','[/size]')}
-      onLink={() => insertAroundSelection('[url=https://]','[/url]','lien')}
-      onImage={openImage}
-      onPickColor={() => setShowPalette(v => !v)}
-onYouTube={() => {
-    const url = prompt('URL YouTube (watch / youtu.be / embed) ?')?.trim()
-    if (!url) return
-    const w = prompt('Largeur (px, optionnel)', '720')?.trim()
-    const h = prompt('Hauteur (px, optionnel)', '405')?.trim()
-    const al = (prompt('Alignement (left|center|right, optionnel)', 'center')||'').trim().toLowerCase()
-    const opts = [
-      w && /^\d+$/.test(w) ? `width=${w}` : null,
-      h && /^\d+$/.test(h) ? `height=${h}` : null,
-      /^(left|center|right)$/.test(al) ? `align=${al}` : null,
-    ].filter(Boolean).join(' ')
-    insertAroundSelection(`[youtube${opts ? ' ' + opts : ''}]`, `[/youtube]`, url)
-  }}
-
-onVimeo={() => {
-  const url = prompt(
-    'Adresse Vimeo (vimeo.com/12345 ou player.vimeo.com/video/12345) ?'
-  )?.trim()
-
-  if (!url) return
-
-  const match = url.match(
-    /vimeo\.com\/(?:video\/)?(\d+)/i
-  )
-
-  if (!match) {
-    alert('Adresse Vimeo invalide.')
-    return
-  }
-
-  insertAroundSelection(
-    '[vimeo]',
-    '[/vimeo]',
-    `https://player.vimeo.com/video/${match[1]}`
-  )
-}}
-
-    />
-  </div>
-
-  {showPalette && (
-    <div className="px-2 pb-2">
-      <ColorPalette
-        columns={10}
-        size={22}
-        onPick={(hex) => {
-          insertAroundSelection(`[color=${hex}]`, `[/color]`, 'texte')
-          setShowPalette(false)
-        }}
-      />
-    </div>
-  )}
-        </div>
-        <textarea ref={textareaRef} rows={8} disabled={publishing} value={raw} lang="fr" aria-label="Texte du post"
-          onChange={event => setRaw(event.target.value)} placeholder="Écris ton post en BBCode…"
-          style={expanded ? { fontSize: size } : undefined}
-          className={expanded ? styles.page : 'w-full lg:min-h-[120px] rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-white placeholder-white/60 outline-none focus:ring-2 focus:ring-amber-300/60'} />
-      </div>
-      <footer className={expanded ? styles.footer : 'mt-3 flex flex-wrap items-center gap-2'}>
-        <span className="text-sm tabular-nums">{words} mot{words > 1 ? 's' : ''}</span>
-        <span data-error={!!draft.error} className={draft.error ? 'text-xs font-medium text-red-500' : 'text-xs opacity-75'} role="status">{draft.error || draft.status}</span>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {editing && <button type="button" disabled={publishing} onClick={discardEdit}
-            className="rounded-lg px-3 py-2 text-sm disabled:opacity-50">Annuler</button>}
-          <button type="button" disabled={!raw.trim() || publishing}
-            onClick={() => {
-              setPreview(DOMPurify.sanitize(bbcodeToHtml(raw), {
-                ALLOWED_TAGS, ALLOWED_ATTR, ADD_TAGS: ['iframe'],
-                ADD_ATTR: ['allow','allowfullscreen','frameborder','referrerpolicy','loading']
-              }))
-              previewRef.current.showModal()
-            }}
-            className="rounded-lg border border-current/20 px-3 py-2 text-sm disabled:opacity-50">Prévisualiser</button>
-          <button type="button" onClick={submit} disabled={!raw.trim() || publishing}
-            className={expanded ? styles.publish : 'rounded-lg bg-amber-300 px-3 py-2 font-medium text-slate-900 hover:bg-amber-200 disabled:opacity-50'}>
-            {editing ? (publishing ? 'Enregistrement…' : 'Enregistrer') : (publishing ? 'Publication…' : 'Publier')}
-          </button>
-        </div>
-      </footer>
-    </div>
-  )
-  return <>
-    <header className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#32263f]/80 px-4 py-1.5 text-white/90">
-      <h2 className="truncate text-sm font-medium">{editing ? 'Modifier la réponse' : 'Rédiger une réponse'}</h2>
-      <button type="button" disabled={publishing} aria-haspopup="dialog" onClick={() => resize(true)}
-        className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-100/20 px-3 py-1 text-sm text-amber-100 hover:bg-white/10">
-        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d="M3 8V3h5m4 0h5v5M3 12v5h5m4 0h5v-5" />
-        </svg>Agrandir
-      </button>
-    </header>
-    {expanded ? (
-      <dialog ref={writerRef} className={styles.writer} data-theme={theme} aria-labelledby="writer-title"
-        onCancel={event => { event.preventDefault(); if (music) setMusic(false); else resize(false) }}>
-        <div className={styles.bar}>
-          <h2 id="writer-title">{editing && 'Modification · '}{activeTopic.title}</h2>
-          <div className={styles.controls}>
-            {themeControls}
-            <button type="button" aria-label="Réduire le texte" disabled={size <= 15} onClick={() => setSize(size - 2)}>A−</button>
-            <button type="button" aria-label="Agrandir le texte" disabled={size >= 29} onClick={() => setSize(size + 2)}>A+</button>
-            <button type="button" aria-expanded={music} onClick={() => { setMusicLoaded(true); setMusic(!music) }}>♫ Playlists</button>
-            <SoundTrigger />
-            <button type="button" onClick={() => resize(false)}>Réduire</button>
-          </div>
-        </div>
-        <div className={styles.body}>
-          {editor}
-          {musicLoaded && <div hidden={!music}>
-            <WritingMusic soundtrackId={activeTopic.soundtrack_playlist_id} onClose={() => setMusic(false)} />
-          </div>}
-        </div>
-      </dialog>
-    ) : editor}
-    {imageTarget && <ImageDialog initialUrl={imageTarget.url} theme={expanded ? theme : 'dark'}
-      onInsert={insertImage} onClose={() => setImageTarget(null)} />}
-    <dialog ref={previewRef} onClose={() => setPreview(null)} aria-label="Prévisualisation"
-      className="m-auto max-h-[90dvh] w-[94vw] max-w-3xl overflow-auto rounded-2xl border border-amber-200/20 bg-[#1c1427] text-[#f4e7d2] shadow-2xl backdrop:bg-black/70">
-      <div className="sticky top-0 flex items-center justify-between bg-[#302537] px-5 py-4">
-        <h3 className="font-serif text-xl text-amber-100">Prévisualisation</h3>
-        <button type="button" onClick={() => previewRef.current.close()}>Fermer</button>
-      </div>
-      <div className="rp-preview prose prose-invert max-w-none px-5 py-4" dangerouslySetInnerHTML={{ __html: preview || '' }} />
-    </dialog>
-  </>
-}
-
-function TopicParticipants({ topicId }) {
-  const [list, setList] = useState([])
-  useEffect(() => {
-    let ok = true
-    const run = async () => {
-      try {
-        const { data: posts, error } = await supabase
-          .from('rp_posts')
-          .select('author_character_id')
-          .eq('topic_id', topicId)
-        if (error) throw error
-        if (!posts?.length) { if (ok) setList([]); return }
-
-        const charIds = Array.from(new Set(posts.map(p => p.author_character_id).filter(Boolean)))
-        const charMap = new Map()
-        if (charIds.length) {
-          const { data: chars } = await supabase
-            .from('characters').select('id, name, avatar_url').in('id', charIds)
-          for (const c of (chars || [])) {
-            charMap.set(String(c.id), { key: `char:${c.id}`, label: c.name, avatar: c.avatar_url || null })
-          }
-        }
-
-        const merged = []
-        const seen = new Set()
-        for (const p of posts) {
-          const item = charMap.get(String(p.author_character_id))
-            || { key: 'missing', label: 'Missing', avatar: null }
-          if (!seen.has(item.key)) { merged.push(item); seen.add(item.key) }
-        }
-
-        if (ok) setList(merged)
-      } catch {
-        if (ok) setList([])
-      }
-    }
-    run()
-    return () => { ok = false }
-  }, [topicId])
-
-  return (
-    <div className="flex items-center gap-2">
-      {list.map(x => (
-        <div key={x.key} className="flex items-center gap-2 text-white/80 text-xs">
-          <div className="w-6 h-6 rounded-full overflow-hidden ring-1 ring-white/20 bg-white/10">
-            {x.avatar
-              ? <img src={x.avatar} alt="" className="w-full h-full object-cover" />
-              : <div className="grid place-items-center w-full h-full text-white/70 text-[10px]">
-                  {(x.label?.[0] || '?').toUpperCase()}
-                </div>}
-          </div>
-          <span className="truncate max-w-[120px]">{x.label}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function PostHeader({ authorCharacterId, createdAt, onAvatarClick }) {
-  const [display, setDisplay] = useState(null)
-  useEffect(() => {
-    let ok = true
-    const run = async () => {
-      if (authorCharacterId) {
-        const { data: ch } = await supabase
-          .from('characters').select('name, avatar_url').eq('id', authorCharacterId).maybeSingle()
-        if (ok && ch) { setDisplay({ name: ch.name, avatar_url: ch.avatar_url }); return }
-      }
-      if (ok) setDisplay(null)
-    }
-    run(); return () => { ok = false }
-  }, [authorCharacterId])
-
-  const name = (authorCharacterId && display?.name) || 'Missing'
-  const initial = (name[0] || '?').toUpperCase()
-
-  return (
-    <div className="flex min-w-0 flex-1 basis-44 items-center gap-3">
-      <button
-        type="button"
-        onClick={onAvatarClick}
-        disabled={!display || !authorCharacterId || !onAvatarClick}
-        className="h-12 w-12 shrink-0 rounded-full overflow-hidden ring-2 ring-white/25 bg-white/10 shadow-[0_8px_24px_rgba(0,0,0,.25)] focus:outline-none hover:ring-amber-300/60 transition"
-        title={display && authorCharacterId && onAvatarClick ? "Voir la fiche" : undefined}
-      >
-        {authorCharacterId && display?.avatar_url
-          ? <img src={display.avatar_url} alt="" className="w-full h-full object-cover" />
-          : <div className="grid place-items-center w-full h-full opacity-80 text-lg">{initial}</div>}
-      </button>
-      <div className="min-w-0 leading-tight">
-        <div className="break-words font-semibold">{name}</div>
-        <div className="text-xs opacity-70">{new Date(createdAt).toLocaleString()}</div>
-      </div>
-    </div>
-  )
-}
-
-function PostAsBadge({ characterId }) {
-  const [ch, setCh] = useState(null)
-  useEffect(() => {
-    let ok = true
-    const run = async () => {
-      const { data } = await supabase
-        .from('characters')
-        .select('name, avatar_url')
-        .eq('id', characterId)
-        .maybeSingle()
-      if (ok) setCh(data || null)
-    }
-    if (characterId) run()
-    return () => { ok = false }
-  }, [characterId])
-
-  if (!ch) return null
-  return (
-    <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/20 px-2 py-1">
-      <span className="inline-block w-6 h-6 rounded-full overflow-hidden ring-1 ring-white/15">
-        {ch.avatar_url
-          ? <img src={ch.avatar_url} alt="" className="w-full h-full object-cover" />
-          : <span className="grid place-items-center w-full h-full text-[10px] text-white/70">{(ch.name?.[0]||'?').toUpperCase()}</span>}
-      </span>
-      <span className="text-white/80 text-xs">{ch.name}</span>
-    </span>
-  )
-}
-
-function EditorToolbar({
-  onBold,
-  onItalic,
-  onUnderline,
-  onStrike,
-  onQuote,
-  onCode,
-  onUL,
-  onOL,
-  onCenter,
-  onLeft,
-  onRight,
-  onH2,
-  onHR,
-  onSize,
-  onLink,
-  onImage,
-  onPickColor,
-  onYouTube,
-  onVimeo,
-  dialogueColor,
-  onDialogue,
-  onNpcDialogue,
-}) {
-  const Btn = ({ children, onClick, title }) => (
-    <button type="button" title={title} aria-label={title} onClick={onClick}
-      className="rounded-md bg-white/10 border border-white/15 text-white text-xs px-2 py-1 hover:bg-white/15">
-      {children}
-    </button>
-  )
-  const Sep = () => <span className="inline-block w-px h-4 bg-white/20 mx-1" />
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Btn onClick={onBold} title="Gras">B</Btn>
-      <Btn onClick={onItalic} title="Italique"><i>I</i></Btn>
-      <Btn onClick={onUnderline} title="Souligner"><u>U</u></Btn>
-      <Btn onClick={onStrike} title="Barrer"><s>S</s></Btn>
-      <Sep/>
-      <Btn onClick={onQuote} title="Insérer une citation">Quote</Btn>
-      <Btn onClick={onCode} title="Afficher du code">Code</Btn>
-      <Sep/>
-      <Btn onClick={onUL} title="Liste à puces (non numérotée)">UL</Btn>
-      <Btn onClick={onOL} title="Liste numérotée">OL</Btn>
-      <Sep/>
-      <Btn onClick={onCenter} title="Centrer le texte">Ctr</Btn>
-      <Btn onClick={onRight} title="Aligner à droite">→</Btn>
-      <Btn onClick={onH2} title="Insérer un titre de niveau 2">H2</Btn>
-      <Btn onClick={onHR} title="Insérer une ligne de séparation">HR</Btn>
-      <Sep/>
-      <Btn onClick={onSize} title="Taille du texte">Size</Btn>
-      <Btn onClick={onLink} title="Insérer un lien">Lien</Btn>
-      <Btn onClick={onImage} title="Insérer une image et choisir ses dimensions et sa forme">Img</Btn>
-      <Btn onClick={onYouTube} title="Insérer une vidéo YouTube">YT</Btn>
-      <Btn onClick={onPickColor} title="Choisir la couleur du texte">Couleur</Btn>
-<Btn onClick={onLeft} title="Aligner à gauche">←</Btn>
-      <Btn onClick={onVimeo} title="Insérer une vidéo Vimeo">Vimeo</Btn>
-      {dialogueColor && (
-        <Btn onClick={onDialogue} title={`Dialogue du personnage (${dialogueColor})`}>
-          <span aria-hidden="true" className="mr-1 inline-block h-2.5 w-2.5 rounded-full border border-white/40"
-            style={{ backgroundColor: dialogueColor }} />
-          Dialogue
-        </Btn>
-      )}
-      <Btn onClick={onNpcDialogue} title="Insérer un dialogue en gras"><strong>Dialogue PNJ</strong></Btn>
-    </div>
-  )
-}
-
-function ProfileModal({ viewer, onClose }) {
-  if (!viewer) return null
-  const { type, data } = viewer
-  const stop = (e) => e.stopPropagation()
-
-  if (type === 'user') {
-    const name = data?.pseudo?.trim() || 'Joueur'
-    return (
-      <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm grid place-items-center p-4" onClick={onClose}>
-        <div className="w-[min(96vw,720px)] rounded-2xl border border-white/15 bg-slate-950/85 backdrop-blur-xl p-6 text-white" onClick={stop}>
-          <div className="flex items-center gap-4">
-            <div className="w-20 h-20 rounded-full overflow-hidden ring-1 ring-white/20 bg-white/10">
-              {data?.avatar_url
-                ? <img src={data.avatar_url} alt="" className="w-full h-full object-cover" />
-                : <div className="grid place-items-center w-full h-full text-white/80 text-xl">{name[0]}</div>}
-            </div>
-            <div>
-              <div className="text-xl font-semibold">{name}</div>
-              
-            </div>
-          </div>
-          <div className="mt-6 flex justify-end">
-            <button onClick={onClose} className="rounded-md border border-white/20 bg-white/10 px-3 py-1.5 hover:bg-white/15">Fermer</button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  // type === 'char'
-  const c = data || {}
-  return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm grid place-items-center p-4" onClick={onClose}>
-      <div className="w-[min(96vw,980px)] rounded-2xl border border-white/15 bg-slate-950/85 backdrop-blur-xl p-6 sm:p-8 text-white max-h-[90vh] overflow-y-auto" onClick={stop}>
-        {/* Header identité */}
-        <div className="flex items-center gap-5 pb-5 border-b border-white/10">
-          <div className="relative w-[120px] h-[120px] rounded-2xl overflow-hidden ring-2 ring-white/20 border border-white/10 bg-white/5">
-            {c.avatar_url
-              ? <img src={c.avatar_url} alt="" className="w-full h-full object-cover" />
-              : <div className="grid place-items-center w-full h-full bg-gradient-to-br from-slate-700 to-slate-900 text-white/85 text-3xl">
-                  {(c.name?.[0] || '?').toUpperCase()}
-                </div>}
-          </div>
-          <div className="min-w-0">
-            <h3 className="text-2xl sm:text-3xl font-semibold leading-tight truncate">{c.name}</h3>
-            <p className="text-xs text-white/60">
-              {c.orientation?.trim() ? `Orientation : ${c.orientation} · ` : ''}Joueur : {c.ownerName || '—'}
-            </p>
-            <div className="mt-1 text-xs text-white/70 space-x-3">
-              {c.age ? <span>Âge : {c.age}</span> : null}
-              {c.occupation ? <span>Occupation : {c.occupation}</span> : null}
-            </div>
-          </div>
-        </div>
-
-        {/* Colonne traits + relations + bio */}
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-4">
-              <Bipolar leftLabel="Introverti" rightLabel="Extraverti" value={c.traits?.intro_extro} />
-              <Bipolar leftLabel="Égoïste" rightLabel="Altruiste" value={c.traits?.egoiste_altruiste} />
-              <Bipolar leftLabel="Prudent" rightLabel="Téméraire" value={c.traits?.prudent_temer} />
-              <Bipolar leftLabel="Réfléchi" rightLabel="Impulsif" value={c.traits?.reflechi_impulsif} />
-              <Bipolar leftLabel="Obéissant" rightLabel="Rebelle" value={c.traits?.obeissant_rebelle} />
-            </div>
-            <div className="space-y-4">
-              <Bipolar leftLabel="Méthodique" rightLabel="Chaotique" value={c.traits?.methodique_chaotique} />
-              <Bipolar leftLabel="Idéaliste" rightLabel="Cynique" value={c.traits?.idealiste_cynique} />
-              <Bipolar leftLabel="Résilient" rightLabel="Vulnérable" value={c.traits?.resil_vulnerable} />
-              <Bipolar leftLabel="Loyal" rightLabel="Opportuniste" value={c.traits?.loyal_opportuniste} />
-              <Bipolar leftLabel="Créatif" rightLabel="Pragmatique" value={c.traits?.creatif_pragmatique} />
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <h4 className="text-sm font-semibold mb-2">Relations</h4>
-            <RelationsList relations={c.character_relationships} />
-          </div>
-        </div>
-
-        <section className="mt-6 rounded-xl border border-white/10 bg-white/5 p-4">
-          <div className="mb-2 text-sm font-semibold text-white/80">Description</div>
-          {c.bio ? (
-            <p className="whitespace-pre-wrap text-white/90">{c.bio}</p>
-          ) : (
-            <div className="text-white/60 text-sm">Aucune bio.</div>
-          )}
-        </section>
-
-        <div className="mt-6 flex justify-end gap-3">
-          <button onClick={onClose} className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 hover:bg-white/15">Fermer</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function RelationsList({ relations }) {
-  if (!relations || relations.length === 0) {
-    return <p className="text-white/60 text-sm">Aucune relation connue.</p>;
-  }
-  return (
-    <ul className="space-y-2">
-      {relations.map((rel) => (
-        <li key={rel.id} className="flex items-center gap-2 text-sm">
-          {rel.other?.avatar_url ? (
-            <img src={rel.other.avatar_url} alt="" className="w-6 h-6 rounded-full object-cover" />
-          ) : (
-            <div className="w-6 h-6 rounded-full bg-white/10 grid place-items-center text-[10px]">?</div>
-          )}
-          <span className="truncate">{rel.other?.name || rel.other_character_id}</span>
-          <span className="text-white/50">·</span>
-          <span className="text-white/70">{relationLabel(rel.type)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function relationLabel(type) {
-  const map = {
-    love_interest: "Love interest",
-    ami: "Ami",
-    ennemi: "Ennemi",
-    indifferent: "Indifférent",
-    nemesis: "Némésis",
-    inconnu: "Inconnu",
-  };
-  return map[type] || type;
-}
-
-

@@ -1,5 +1,7 @@
 'use client'
 
+import { activeCharacter as resolveActive, activateCharacter } from '@/lib/characters.mjs'
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import NotificationsWidget from '@/components/NotificationsWidget'
@@ -68,7 +70,7 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
 
     const all = data || []
     setCharacters(all)
-    const current = all.find(c => c.is_active) || all[0] || null
+    const current = resolveActive(all)
     setActiveCharacter(current)
     return current
   }, [])
@@ -104,9 +106,7 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
     if (!characterId || switchingId || creating) return
     setSwitchingId(characterId)
     setErrorMessage('')
-    const { error } = await supabase.rpc('activate_my_character', {
-      p_character_id: characterId,
-    })
+    const { error } = await activateCharacter(supabase, characterId)
     setSwitchingId('')
     if (error) {
       setErrorMessage(error.message)

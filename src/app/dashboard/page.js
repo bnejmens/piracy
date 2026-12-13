@@ -1,6 +1,8 @@
 // src/app/dashboard/page.js
 'use client'
 
+import { activeCharacter as resolveActive, activateCharacter } from '@/lib/characters.mjs'
+
 import { useEffect, useState, useMemo } from 'react'
 import Image from 'next/image'
 import { supabase } from '../../lib/supabaseClient'
@@ -107,13 +109,11 @@ export default function DashboardPage() {
   const setActiveCharacter = async (charId) => {
     if (!profile?.user_id || !charId) return;
 
-    const { error } = await supabase.rpc('activate_my_character', {
-      p_character_id: charId,
-    });
+    const { error } = await activateCharacter(supabase, charId);
     if (error) { alert(error.message); return; }
 
     const { data: ch } = await supabase.from('characters')
-      .select('*')
+      .select('id, name, avatar_url, gender, is_active, is_archived')
       .eq('id', charId)
       .eq('user_id', profile.user_id)
       .maybeSingle();
@@ -137,22 +137,18 @@ export default function DashboardPage() {
       if (e1) { setError(e1.message); setLoading(false); return }
       setProfile(prof)
 
-      const { data: chars } = await supabase
+      const { data: chars, error: charactersError } = await supabase
         .from('characters')
-        .select('id, name, avatar_url, is_active')
+        .select('id, name, avatar_url, gender, is_active, is_archived')
         .eq('user_id', session.user.id)
+        .eq('is_archived', false)
         .order('created_at', { ascending: true })
-      setMyChars(chars || [])
-
-      // récupère le perso actif
-      const { data: activeChar } = await supabase
-        .from('characters')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .eq('is_active', true)
-        .maybeSingle()
-
-      if (activeChar) setCharacter(activeChar)
+      if (charactersError) {
+        setError(charactersError.message)
+      } else {
+        setMyChars(chars || [])
+        setCharacter(resolveActive(chars, prof?.active_character_id))
+      }
 
       setLoading(false)
     }

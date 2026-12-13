@@ -6,7 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint src",
+    "test": "node --test scripts/*.test.mjs",
+    "test:media": "node scripts/media-browser.cjs",
+    "test:smoke": "node scripts/public-smoke.cjs",
+    "prebuild": "npm test"
   },
   "dependencies": {
     "@dice-roller/rpg-dice-roller": "5.5.1",

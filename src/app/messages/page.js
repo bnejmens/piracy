@@ -1,9 +1,12 @@
 // src/app/messages/page.js
 'use client'
 
+import { activeCharacter as resolveActive } from '@/lib/characters.mjs'
+
 import { useCallback, useLayoutEffect, useEffect, useMemo, useState, useRef } from 'react'
+import { messageSides } from '@/lib/messageSides.mjs'
+import useChatSync from '@/hooks/useChatSync'
 import { PAGE, messageQuery, mergeMessages } from '@/lib/chatWindow.mjs'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { supabase } from '../../lib/supabaseClient'
@@ -13,24 +16,6 @@ const MessageEmojiPicker = dynamic(() => import('@/components/MessageEmojiPicker
   ssr: false,
   loading: () => <p role="status" className="p-3 text-sm text-white/70">Chargement des émojis…</p>,
 })
-
-function messageSides(messages, preferredRightId) {
-  let previousSender = null
-  let right = true
-  let preferredSide
-  const sides = messages.map(message => {
-    if (!message.sender_character_id) return null
-
-    const sender = String(message.sender_character_id)
-    if (previousSender !== null && previousSender !== sender) right = !right
-    previousSender = sender
-    if (sender === preferredRightId && preferredSide === undefined) preferredSide = right
-    return right
-  })
-
-  // Orient the exchange around the active character's first turn, when present.
-  return preferredSide === false ? sides.map(side => side === null ? null : !side) : sides
-}
 
 export default function MessagesPage() {
   const router = useRouter()
@@ -120,7 +105,7 @@ export default function MessagesPage() {
         if (eChars) throw eChars
         setMyChars(mineChars || [])
 
-        const speaker = mineChars.find(ch=>ch.is_active)?.id || mineChars.find(ch=>ch.id===myProfile?.active_character_id)?.id || mineChars[0]?.id || null
+        const speaker = resolveActive(mineChars,myProfile?.active_character_id)?.id || null
         speakerRef.current = speaker
         setCurrentSpeakerId(speaker)
         await loadConversations()
@@ -177,10 +162,10 @@ export default function MessagesPage() {
     if (draftKey && previousDraft.current === draftKey) drafts.current.set(draftKey,input)
     previousDraft.current = draftKey
   }, [input,draftKey])
-  const nearBottom = () => {
+  const nearBottom = useCallback(() => {
     const el = pane.current
     return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 72
-  }
+  }, [])
 
   const loadConversations = useCallback(async () => {
     const version = ++inboxVersion.current
@@ -280,70 +265,10 @@ export default function MessagesPage() {
     if (screen==='conversations' && speakerRef.current) void loadConversations().catch(()=>setChatError('Actualisation impossible.'))
   }, [screen,loadConversations])
 
-  useEffect(() => {
-    if (!session?.user?.id) return
-    let cancelled=false, running=false, again=false, timer, live=false
-    async function refresh() {
-      if (cancelled || document.hidden) return
-      if (running) { again=true; return }
-      running=true
-      const token=generation.current
-      const id=openId.current
-      try {
-        await loadConversations()
-        if (!id && !cancelled) setChatError('')
-        if (!id || !loaded.current || cancelled || token!==generation.current) return
-        let cursor=syncedThrough.current
-        let next=true
-        while (next && !cancelled && token===generation.current) {
-          const {data,error}=await messageQuery(supabase,id,cursor,true)
-          if (cancelled || token!==generation.current) return
-          if (error) throw error
-          const batch=data.slice(0,PAGE)
-          if (batch.length) merge(batch,nearBottom() && !document.hidden)
-          if (batch.length) syncedThrough.current=batch.at(-1)
-          next=data.length>PAGE
-          cursor=batch.at(-1)
-        }
-        setChatError('')
-        void markRead()
-      } catch {
-        if (!cancelled) setChatError('Synchronisation interrompue. Nouvelle tentative automatique.')
-      } finally {
-        running=false
-        if (again) { again=false; schedule() }
-      }
-    }
-    function schedule() {
-      clearTimeout(timer)
-      timer=setTimeout(refresh,250)
-    }
-    function receive({new:row,eventType}) {
-      if (cancelled) return
-      if (eventType==='UPDATE' && row.conversation_id===openId.current && loaded.current) {
-        const exists=rows.current.some(m=>m.id===row.id)
-        if (exists) merge([row])
-      }
-      schedule()
-    }
-    const channel=supabase.channel('always-inbox-'+session.user.id)
-      .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},receive)
-      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'messages'},receive)
-      .subscribe(status=>{ live=status==='SUBSCRIBED'; if (live) schedule() })
-    let tick=0
-    const fallback=setInterval(()=>{ if (!live || ++tick%6===0) void refresh() },15000)
-    document.addEventListener('visibilitychange',schedule)
-    window.addEventListener('online',schedule)
-    return ()=>{
-      cancelled=true
-      clearTimeout(timer)
-      clearInterval(fallback)
-      document.removeEventListener('visibilitychange',schedule)
-      window.removeEventListener('online',schedule)
-      void supabase.removeChannel(channel)
-    }
-  },[session?.user?.id,loadConversations,merge,markRead])
-
+  useChatSync({
+    userId:session?.user?.id, generation, openId, loaded, rows, syncedThrough,
+    loadConversations, merge, markRead, setChatError, nearBottom,
+  })
 
   // Précharger les persos manquants pour les DMs c:a_b
   useEffect(() => {
@@ -968,4 +893,3 @@ const createConversation = async () => {
     </main>
   )
 }
-

@@ -1,3 +1,4 @@
+begin;
 do $$
 begin
  if exists(select from pg_proc where pronamespace='public'::regnamespace and proname in ('always_inbox','always_seen','always_rp_authors','always_notification_count') and (prosecdef or has_function_privilege('anon',oid,'execute'))) then raise exception 'Unexpected execution permissions'; end if;
@@ -26,3 +27,4 @@ begin
  end loop;
 end $$;
 select true as rls_checks_passed;
+rollback;
