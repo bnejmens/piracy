@@ -39,14 +39,14 @@ export default function DashboardPage() {
  async function savePseudo() {
    if (!profile?.user_id) return;
    const v = (pseudoInput || '').trim();
-   if (v.length < 2) { alert("Ton pseudo doit faire au moins 2 caractères."); return; }
+   if (v.length < 2 || v.length > 64 || v.includes("@")) { alert("Choisis un pseudo de 2 à 64 caractères sans @."); return; }
    setSavingPseudo(true);
    const { error } = await supabase
      .from('profiles')
      .update({ pseudo: v })
      .eq('user_id', profile.user_id);
    setSavingPseudo(false);
-   if (error) { alert(error.message); return; }
+   if (error) { alert(error.code === '23505' ? 'Ce pseudo de compte est déjà utilisé.' : 'Impossible de modifier le pseudo.'); return; }
    setProfile(p => ({ ...(p||{}), pseudo: v }));
    alert('Pseudo mis à jour ✓');
  }

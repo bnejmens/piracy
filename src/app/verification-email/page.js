@@ -14,13 +14,9 @@ export default function VerificationEmailPage() {
         </h1>
 
         <p className="text-slate-200 mb-6 leading-relaxed">
-          Ton inscription a bien été enregistrée.
+          Si une confirmation est nécessaire, ouvre le lien reçu par email pour activer ton compte.
           <br /><br />
-          Un <strong>email de confirmation</strong> t&apos;a été envoyé
-          à l&apos;adresse renseignée lors de ton inscription.
-          <br /><br />
-          Consulte ta boîte mail et clique sur le lien reçu
-          pour <strong>activer ton compte</strong>.
+          Déjà inscrit ? Connecte-toi avec ton adresse email pour retrouver tous tes personnages.
         </p>
 
         <div className="rounded-xl bg-amber-300/10 border border-amber-300/30 p-4 mb-6">
