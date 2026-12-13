@@ -3,7 +3,7 @@
 
 import { activeCharacter as resolveActive, characterDraftKey } from '@/lib/characters.mjs'
 
-import { useLayoutEffect, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react'
 import styles from './writer.module.css'
 import { useRouter } from 'next/navigation'
 import { formatPost, sanitizePost } from './postContent'
@@ -322,88 +322,7 @@ async function openPosterCard(authorId, authorCharacterId) {
     return () => window.removeEventListener(CHARACTER_EVENT, onCharacterChanged)
   }, [])
 
-  // Boot
-  useEffect(() => {
-    const run = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { router.push('/auth'); return }
-      setSession(session)
-
-      const { data: myProfile } = await supabase
-        .from('profiles').select('active_character_id').eq('user_id', session.user.id).maybeSingle()
-
-      // Mes personnages actifs
-      const { data: chars } = await supabase
-        .from('characters')
-        .select('id, name, avatar_url, is_active, dialogue_color')
-        .eq('user_id', session.user.id)
-        .eq('is_archived', false)
-        .order('created_at', { ascending: false })
-      setDialogueColors(Object.fromEntries((chars || []).map(c => [c.id, c.dialogue_color])))
-      setPostAsCharId(resolveActive(chars,myProfile?.active_character_id)?.id || null)
-
-      await loadTopics()
-    }
-    run()
-  }, [router])
-
-  /* ---------- DATA ---------- */
-
-
-const loadTopics = async () => {
-  const { data, error } = await supabase
-    .from('rp_topics')
-    .select('id,title,created_at,updated_at,author_id,created_by,location_id,soundtrack_playlist_id,is_archived,archived_at')
-    .order('created_at', { ascending: false })
-    .limit(200)
-
-  if (error) {
-    console.error(error)
-    return
-  }
-
-  const list = data || []
-  setTopics(list)
-
-  const [zonesResult, placesResult] = await Promise.all([
-    supabase.from('rp_zones').select('id,name').eq('is_active', true),
-    supabase.from('rp_locations').select('id,zone_id,name,image_url').eq('is_active', true),
-  ])
-
-  if (!zonesResult.error) setZones(zonesResult.data || [])
-  if (!placesResult.error) setPlaces(placesResult.data || [])
-
-  if (list.length) {
-    const { data: entries, error: postsError } = await supabase.rpc('always_rp_authors', {
-      p_topics: list.map(t=>t.id),
-    })
-    if (!postsError) {
-      const byTopic = new Map()
-      for (const row of entries || []) {
-        if (!row.author_character_id) continue
-        if (!byTopic.has(row.topic_id)) byTopic.set(row.topic_id,new Map())
-        byTopic.get(row.topic_id).set(row.author_character_id,{
-          id:row.author_character_id, name:row.name, avatar_url:row.avatar_url,
-        })
-      }
-      setParticipantsIndex(Object.fromEntries(
-        [...byTopic].map(([topicId, authors])=>[topicId,[...authors.values()]])
-      ))
-    }
-
-    const requested = new URLSearchParams(
-      window.location.search
-    ).get('topic')
-
-    const first = list.find(t => t.id === requested) || list[0]
-
-    setActiveTopic(first)
-    await loadPosts(first.id, undefined, { toEnd: true })
-  }
-}
-
-
-  const loadPosts = async (topicId, requestedPage, { toEnd = false } = {}) => {
+  const loadPosts = useCallback(async (topicId, requestedPage, { toEnd = false } = {}) => {
     const request = ++postsRequest.current
     setPostsLoading(true)
     setPostsError('')
@@ -431,7 +350,87 @@ const loadTopics = async () => {
     } finally {
       if (request === postsRequest.current) setPostsLoading(false)
     }
-  }
+  }, [])
+
+  const loadTopics = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('rp_topics')
+      .select('id,title,created_at,updated_at,author_id,created_by,location_id,soundtrack_playlist_id,is_archived,archived_at')
+      .order('created_at', { ascending: false })
+      .limit(200)
+
+    if (error) {
+      console.error(error)
+      return
+    }
+
+    const list = data || []
+    setTopics(list)
+
+    const [zonesResult, placesResult] = await Promise.all([
+      supabase.from('rp_zones').select('id,name').eq('is_active', true),
+      supabase.from('rp_locations').select('id,zone_id,name,image_url').eq('is_active', true),
+    ])
+
+    if (!zonesResult.error) setZones(zonesResult.data || [])
+    if (!placesResult.error) setPlaces(placesResult.data || [])
+
+    if (list.length) {
+      const { data: entries, error: postsError } = await supabase.rpc('always_rp_authors', {
+        p_topics: list.map(t=>t.id),
+      })
+      if (!postsError) {
+        const byTopic = new Map()
+        for (const row of entries || []) {
+          if (!row.author_character_id) continue
+          if (!byTopic.has(row.topic_id)) byTopic.set(row.topic_id,new Map())
+          byTopic.get(row.topic_id).set(row.author_character_id,{
+            id:row.author_character_id, name:row.name, avatar_url:row.avatar_url,
+          })
+        }
+        setParticipantsIndex(Object.fromEntries(
+          [...byTopic].map(([topicId, authors])=>[topicId,[...authors.values()]])
+        ))
+      }
+
+      const requested = new URLSearchParams(
+        window.location.search
+      ).get('topic')
+
+      const first = list.find(t => t.id === requested) || list[0]
+
+      setActiveTopic(first)
+      await loadPosts(first.id, undefined, { toEnd: true })
+    }
+  }, [loadPosts])
+
+  // Boot
+  useEffect(() => {
+    const run = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) { router.push('/auth'); return }
+      setSession(session)
+
+      const { data: myProfile } = await supabase
+        .from('profiles').select('active_character_id').eq('user_id', session.user.id).maybeSingle()
+
+      // Mes personnages actifs
+      const { data: chars } = await supabase
+        .from('characters')
+        .select('id, name, avatar_url, is_active, dialogue_color')
+        .eq('user_id', session.user.id)
+        .eq('is_archived', false)
+        .order('created_at', { ascending: false })
+      setDialogueColors(Object.fromEntries((chars || []).map(c => [c.id, c.dialogue_color])))
+      setPostAsCharId(resolveActive(chars,myProfile?.active_character_id)?.id || null)
+
+      await loadTopics()
+    }
+    run()
+  }, [router, loadTopics])
+
+  /* ---------- DATA ---------- */
+
 
   const createTopic = async () => {
     const title = prompt('Titre du nouveau sujet ?')

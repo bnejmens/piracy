@@ -55,14 +55,9 @@ export default function MessagesPage() {
   const [charCache, setCharCache] = useState({})
 
   // Modales
-  const [newConvOpen, setNewConvOpen] = useState(false)
   const [newConvTitle, setNewConvTitle] = useState('')
   const [newConvTargets, setNewConvTargets] = useState([])
   const [newConvPrivate, setNewConvPrivate] = useState(false)
-
-  const [contactModal, setContactModal] = useState({
-    open: false, contact: null, convs: [], loading: false
-  })
 
   // Utils
   const endRef = useRef(null)
@@ -71,52 +66,6 @@ export default function MessagesPage() {
     setKeyboardOpen(false)
   }
   const short = (s, n = 48) => (s?.length > n ? s.slice(0, n) + '…' : s || '')
-
-  /* ==================== BOOT ==================== */
-  useEffect(() => {
-    const run = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session) { router.push('/auth'); return }
-        setSession(session)
-
-        const { data: myProfile, error: eMe } = await supabase
-          .from('profiles')
-          .select('user_id,pseudo,avatar_url,active_character_id')
-          .eq('user_id', session.user.id)
-          .maybeSingle()
-        if (eMe) throw eMe
-        setMe(myProfile)
-
-        const { data: list, error: eC } = await supabase
-          .from('v_contacts')
-          .select('id, name, avatar_url, user_id, is_character')
-          .order('name', { ascending: true })
-        if (eC) throw eC
-        setContacts(list || [])
-
-        const { data: mineChars, error: eChars } = await supabase
-          .from('characters')
-          .select('id, name, avatar_url, user_id, is_active')
-          .eq('user_id', session.user.id)
-
-          .eq('is_archived', false)
-          .order('created_at', { ascending: true })
-        if (eChars) throw eChars
-        setMyChars(mineChars || [])
-
-        const speaker = resolveActive(mineChars,myProfile?.active_character_id)?.id || null
-        speakerRef.current = speaker
-        setCurrentSpeakerId(speaker)
-        await loadConversations()
-      } catch (e) {
-        setError(e.message || String(e))
-      } finally {
-        setLoading(false)
-      }
-    }
-    run()
-  }, [router])
 
   useEffect(() => {
     const onCharacterChanged = event => {
@@ -184,6 +133,52 @@ export default function MessagesPage() {
     ])))
   }, [])
 
+  /* ==================== BOOT ==================== */
+  useEffect(() => {
+    const run = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session) { router.push('/auth'); return }
+        setSession(session)
+
+        const { data: myProfile, error: eMe } = await supabase
+          .from('profiles')
+          .select('user_id,pseudo,avatar_url,active_character_id')
+          .eq('user_id', session.user.id)
+          .maybeSingle()
+        if (eMe) throw eMe
+        setMe(myProfile)
+
+        const { data: list, error: eC } = await supabase
+          .from('v_contacts')
+          .select('id, name, avatar_url, user_id, is_character')
+          .order('name', { ascending: true })
+        if (eC) throw eC
+        setContacts(list || [])
+
+        const { data: mineChars, error: eChars } = await supabase
+          .from('characters')
+          .select('id, name, avatar_url, user_id, is_active')
+          .eq('user_id', session.user.id)
+
+          .eq('is_archived', false)
+          .order('created_at', { ascending: true })
+        if (eChars) throw eChars
+        setMyChars(mineChars || [])
+
+        const speaker = resolveActive(mineChars,myProfile?.active_character_id)?.id || null
+        speakerRef.current = speaker
+        setCurrentSpeakerId(speaker)
+        await loadConversations()
+      } catch (e) {
+        setError(e.message || String(e))
+      } finally {
+        setLoading(false)
+      }
+    }
+    run()
+  }, [router, loadConversations])
+
   const markRead = useCallback(async () => {
     const character = speakerRef.current
     const last = rows.current.at(-1)
@@ -196,7 +191,7 @@ export default function MessagesPage() {
     if (seen.current === key && speakerRef.current === character) {
       setConvos(all=>all.map(c=>c.id===last.conversation_id && c.last_id===last.id ? {...c,unread:0} : c))
     }
-  }, [])
+  }, [nearBottom])
 
   const jumpDown = useCallback(() => {
     const el = pane.current
@@ -556,7 +551,6 @@ const createConversation = async () => {
 
     if (error) throw error
 
-    setNewConvOpen(false)
     setNewConvTargets([])
     setNewConvTitle('')
     setNewConvPrivate(false)
@@ -579,37 +573,6 @@ const createConversation = async () => {
 }
 
  
-  /* ==================== MODALE CONTACT: CONVERSATIONS ==================== */
-  const openContactConvs = async (contact) => {
-    setContactModal({ open: true, contact, convs: [], loading: true })
-    try {
-      let q = supabase
-        .from('conversation_participants')
-        .select(`
-          conversation_id,
-          conversations!inner (
-            id, is_group, direct_key, title, last_message_at
-          )
-        `)
-
-      if (contact.is_character) q = q.eq('character_id', contact.id)
-      else q = q.eq('user_id', contact.user_id)
-
-      const { data, error } = await q
-      if (error) throw error
-
-      const convs = (data || []).map(r => r.conversations).filter(Boolean)
-      setContactModal(prev => ({ ...prev, convs, loading: false }))
-    } catch (e) {
-      setContactModal(prev => ({ ...prev, loading: false }))
-      alert(e.message || String(e))
-    }
-  }
-
-  const closeContactModal = () => {
-    setContactModal({ open: false, contact: null, convs: [], loading: false })
-  }
-
   /* ==================== TÉLÉPHONE ==================== */
   const insertEmoji = emoji => {
     const field = inputRef.current
