@@ -452,6 +452,17 @@ const canEdit = !!me?.id && ownsCurrentChar
                 />
               </div>
             </div>
+
+            <label className="flex w-full flex-col items-center gap-2 rounded-2xl border border-white/15 bg-black/45 p-3 text-center text-xs text-white/70 backdrop-blur-xl">
+              Couleur des dialogues
+              <span className="flex flex-wrap items-center justify-center gap-2 text-white/90">
+                <input type="color" value={form.dialogue_color}
+                  onChange={e => onChange("dialogue_color", e.target.value)}
+                  className="h-9 w-10 cursor-pointer rounded-lg border border-white/15 bg-white/5 p-1" />
+                <code>{form.dialogue_color.toUpperCase()}</code>
+              </span>
+              <span className="text-sm" style={{ color: form.dialogue_color }}>&quot;Bonjour !&quot;</span>
+            </label>
           </div>
         </aside>
 
@@ -481,16 +492,6 @@ const canEdit = !!me?.id && ownsCurrentChar
 
           <Labeled label="Occupation">
             <input value={form.occupation} onChange={(e)=>onChange("occupation", e.target.value)} className="w-full rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-white focus:outline-none" placeholder="Métier / activité" />
-          </Labeled>
-
-          <Labeled label="Couleur des dialogues">
-            <span className="flex flex-wrap items-center gap-3">
-              <input type="color" value={form.dialogue_color}
-                onChange={e => onChange("dialogue_color", e.target.value)}
-                className="h-9 w-12 cursor-pointer rounded-lg border border-white/15 bg-white/5 p-1" />
-              <code>{form.dialogue_color.toUpperCase()}</code>
-              <span style={{ color: form.dialogue_color }}>&quot;Bonjour !&quot;</span>
-            </span>
           </Labeled>
 
           <Labeled label="Description / histoire">
