@@ -81,7 +81,7 @@ const toEnumOrNull = (v, allowed) => {
       // Mes personnages
       const { data: chars } = await supabase
         .from("characters")
-        .select("id, user_id, name, bio, avatar_url, orientation, is_active, age, occupation, traits, companion_name, companion_avatar_url, companion_description, wand_composition, wand_size, wand_image_url, rp_search")
+        .select("id, user_id, name, bio, avatar_url, orientation, is_active, age, occupation, traits, companion_name, companion_avatar_url, companion_description, wand_composition, wand_size, wand_image_url, dialogue_color, rp_search")
         .eq("user_id", session.user.id)
         .order("created_at", { ascending: false });
       setMyChars(chars || []);
@@ -111,7 +111,7 @@ setAllChars(all || []);
     (async () => {
       const { data: c } = await supabase
         .from("characters")
-        .select("id, user_id, name, bio, avatar_url, orientation, is_active, age, occupation, traits, companion_name, companion_avatar_url, companion_description, wand_composition, wand_size, wand_image_url, rp_search")
+        .select("id, user_id, name, bio, avatar_url, orientation, is_active, age, occupation, traits, companion_name, companion_avatar_url, companion_description, wand_composition, wand_size, wand_image_url, dialogue_color, rp_search")
         .eq("id", charId)
         .maybeSingle();
       if (c && !cancelled) {
@@ -129,6 +129,7 @@ setAllChars(all || []);
           companion_description: c.companion_description || "",
           wand_description: [c.wand_composition?.trim(), c.wand_size?.trim()].filter(Boolean).join('\n'),
           wand_image_url: c.wand_image_url || "",
+          dialogue_color: c.dialogue_color,
           rp_search: c.rp_search ?? "",
         });
         setImgBust(Date.now());
@@ -208,7 +209,7 @@ setAllChars(all || []);
       if (!session) return;
       const { data, error } = await supabase
         .from('characters')
-        .select('id, user_id, name, bio, avatar_url, orientation, is_active, age, occupation, traits, companion_name, companion_avatar_url, companion_description, wand_composition, wand_size, wand_image_url, rp_search')
+        .select('id, user_id, name, bio, avatar_url, orientation, is_active, age, occupation, traits, companion_name, companion_avatar_url, companion_description, wand_composition, wand_size, wand_image_url, dialogue_color, rp_search')
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false });
       if (error) { setSavedMsg(error.message); return; }
@@ -249,6 +250,10 @@ setAllChars(all || []);
 const current = (Array.isArray(myChars) ? myChars.find(c => c.id === charId) : null) || {};
 
 const payload = {};
+
+if (form.dialogue_color !== current.dialogue_color) {
+  payload.dialogue_color = form.dialogue_color;
+}
 
 // name
 if ((form.name ?? '').trim() !== (current.name ?? '')) {
@@ -478,6 +483,16 @@ const canEdit = !!me?.id && ownsCurrentChar
             <input value={form.occupation} onChange={(e)=>onChange("occupation", e.target.value)} className="w-full rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-white focus:outline-none" placeholder="Métier / activité" />
           </Labeled>
 
+          <Labeled label="Couleur des dialogues">
+            <span className="flex flex-wrap items-center gap-3">
+              <input type="color" value={form.dialogue_color}
+                onChange={e => onChange("dialogue_color", e.target.value)}
+                className="h-9 w-12 cursor-pointer rounded-lg border border-white/15 bg-white/5 p-1" />
+              <code>{form.dialogue_color.toUpperCase()}</code>
+              <span style={{ color: form.dialogue_color }}>"Bonjour !"</span>
+            </span>
+          </Labeled>
+
           <Labeled label="Description / histoire">
             <textarea value={form.bio} onChange={(e)=>onChange("bio", e.target.value)} rows={12} className="w-full rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-white placeholder-white/40 focus:outline-none" placeholder="..." />
           </Labeled>
@@ -674,6 +689,7 @@ function baseForm() {
     companion_description: "",
     wand_description: "",
     wand_image_url: "",
+    dialogue_color: "#e6d4a7",
     rp_search: "",
   };
 }

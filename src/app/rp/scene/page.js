@@ -154,6 +154,8 @@ export default function RPPage() {
 
   // Persos du compte
   const [postAsCharId, setPostAsCharId] = useState(null)
+  const [dialogueColors, setDialogueColors] = useState({})
+  const dialogueColor = dialogueColors[postAsCharId]
 
   // Sujets & posts
   const [topics, setTopics] = useState([])
@@ -444,10 +446,11 @@ async function openPosterCard(authorId, authorCharacterId) {
       // Mes personnages actifs
       const { data: chars } = await supabase
         .from('characters')
-        .select('id, name, avatar_url, is_active')
+        .select('id, name, avatar_url, is_active, dialogue_color')
         .eq('user_id', session.user.id)
         .eq('is_archived', false)
         .order('created_at', { ascending: false })
+      setDialogueColors(Object.fromEntries((chars || []).map(c => [c.id, c.dialogue_color])))
       setPostAsCharId(chars?.find(c => c.is_active)?.id || chars?.find(c => c.id === myProfile?.active_character_id)?.id || chars?.[0]?.id || null)
 
       await loadTopics()
@@ -706,7 +709,7 @@ const loadTopics = async () => {
   const pageStart = (topicsPage - 1) * TOPICS_PER_PAGE
   const visibleTopics = topics.slice(pageStart, pageStart + TOPICS_PER_PAGE)
 
-  const insertAroundSelection = (before, after, payload='') => {
+  const insertAroundSelection = (before, after, payload='', selectPlaceholder=false) => {
     const ta = textareaRef.current
     if (!ta) { setRaw(r => r + before + payload + after); return }
     const start = ta.selectionStart ?? raw.length
@@ -717,7 +720,7 @@ const loadTopics = async () => {
     const next  = `${pre}${before}${mid}${after}${post}`
     setRaw(next)
     const pos = (pre + before + mid).length
-    requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(pos, pos) })
+    requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(selectPlaceholder && start === end ? pos - mid.length : pos, pos) })
   }
 
 // ---------- NAVIGATION DES SCÈNES ----------
@@ -1155,6 +1158,9 @@ style={{
             <div className="relative z-20 rounded-lg border border-white/10 bg-white/10 backdrop-blur-md">
   <div className="p-2">
     <EditorToolbar
+      dialogueColor={dialogueColor}
+      onDialogue={() => insertAroundSelection(`[color=${dialogueColor}]"`, '"[/color]', 'xxx', true)}
+      onNpcDialogue={() => insertAroundSelection('[b]"', '"[/b]', 'xxx', true)}
       onBold={() => insertAroundSelection('[b]','[/b]')}
       onItalic={() => insertAroundSelection('[i]','[/i]')}
       onUnderline={() => insertAroundSelection('[u]','[/u]')}
@@ -1669,6 +1675,9 @@ function EditorToolbar({
   onPickColor,
   onYouTube,
   onVimeo,
+  dialogueColor,
+  onDialogue,
+  onNpcDialogue,
 }) {
   const Btn = ({ children, onClick, title }) => (
     <button type="button" title={title} onClick={onClick}
@@ -1701,9 +1710,15 @@ function EditorToolbar({
       <Btn onClick={onYouTube} title="Insérer une vidéo YouTube">YT</Btn>
       <Btn onClick={onPickColor}>Couleur</Btn>
 <Btn onClick={onLeft}>←</Btn>
-<Btn onClick={onVimeo} title="Insérer une vidéo Vimeo">
-  Vimeo
-</Btn>
+      <Btn onClick={onVimeo} title="Insérer une vidéo Vimeo">Vimeo</Btn>
+      {dialogueColor && (
+        <Btn onClick={onDialogue} title={`Dialogue du personnage (${dialogueColor})`}>
+          <span aria-hidden="true" className="mr-1 inline-block h-2.5 w-2.5 rounded-full border border-white/40"
+            style={{ backgroundColor: dialogueColor }} />
+          Dialogue
+        </Btn>
+      )}
+      <Btn onClick={onNpcDialogue} title="Insérer un dialogue en gras"><strong>Dialogue PNJ</strong></Btn>
     </div>
   )
 }
