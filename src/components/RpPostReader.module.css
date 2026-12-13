@@ -8,9 +8,9 @@
   max-width: none;
   max-height: none;
   overflow: hidden;
-  color: #f3e7d7;
-  background: radial-gradient(ellipse at 50% 0, #312334, #19131d 62%);
-  color-scheme: dark;
+  color: var(--ink);
+  background: var(--chrome);
+
 }
 
 .reader[open] {
@@ -24,8 +24,8 @@
 
 .toolbar {
   flex: none;
-  border-bottom: 1px solid #71574a;
-  background: #211824;
+  border-bottom: 1px solid var(--edge);
+  background: var(--paper);
   padding: max(0.55rem, env(safe-area-inset-top)) max(0.85rem, env(safe-area-inset-right)) 0.55rem max(0.85rem, env(safe-area-inset-left));
 }
 
@@ -42,34 +42,37 @@
 .title {
   flex: 1 1 9rem;
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
   font-family: Georgia, serif;
   font-size: clamp(1rem, 2.6vw, 1.45rem);
-  color: #f5d9a9;
+  color: var(--action);
 }
 
 .controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.35rem;
   margin-left: auto;
 }
 
-.controls button {
+.controls > button, .ambience button {
   min-width: 2.75rem;
   min-height: 2.75rem;
   padding-inline: 0.65rem;
-  border: 1px solid #81635c;
+  border: 1px solid var(--edge);
   border-radius: 0.65rem;
-  color: #f5dfc4;
-  background: #332536;
+  color: var(--label);
+  background: var(--panel);
   font-size: 0.875rem;
 }
 
 .ambience button { font-size: 1.25rem; }
 
-.controls button:hover:not(:disabled) { background: #493549; }
-.controls button:focus-visible { outline: 2px solid #f1cd93; outline-offset: 2px; }
+.controls button:hover:not(:disabled):not([aria-pressed=true]) { background: var(--hover); }
+.controls button:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
 .controls button:disabled { opacity: 0.5; }
 
 .scroll {
@@ -86,10 +89,10 @@
   width: min(100%, 55rem);
   margin-inline: auto;
   padding: clamp(1rem, 5vw, 3.75rem);
-  background: #2a202a;
-  border: 1px solid #594351;
+  background: var(--paper);
+  border: 1px solid var(--edge);
   border-radius: 1rem;
-  box-shadow: 0 18px 48px #110b1690;
+  box-shadow: 0 18px 48px #110b1626;
 }
 
 .page + .page { margin-block-start: clamp(1rem, 4vw, 2.5rem); }
@@ -100,12 +103,12 @@
   justify-items: center;
   gap: 0.5rem;
   padding-block: 0.75rem;
-  color: #f1cb8c;
+  color: var(--action);
   font-size: 0.875rem;
 }
 
 .pageControl button {
-  border: 1px solid #81635c;
+  border: 1px solid var(--edge);
   border-radius: 0.65rem;
   padding: 0.65rem 0.85rem;
 }
@@ -113,13 +116,13 @@
 .pageControl button:disabled { opacity: 0.5; }
 
 .byline {
-  border-bottom: 1px solid #614c54;
+  border-bottom: 1px solid var(--edge);
   padding-bottom: 0.5rem;
   margin-bottom: 1.5rem;
 }
 
 .content {
-  color: #f5ebdd;
+  color: var(--ink);
   font-family: Georgia, 'Times New Roman', serif;
   font-size: var(--reader-text-size);
   line-height: 1.85;
@@ -127,14 +130,25 @@
 }
 
 .content :is(p, ul, ol, blockquote, pre, figure, hr) { margin-block: 1em; }
-.content :is(h1, h2, h3, h4) { margin-block: 1.2em 0.5em; color: #f5d9a9; font-weight: 600; font-size: 1.25em; }
-.content a { color: #f1cb8c; text-decoration: underline; }
-.content blockquote { border-inline-start: 3px solid #b89172; padding-inline-start: 0.85em; color: #e8d7ca; }
+.content :is(h1, h2, h3, h4) { margin-block: 1.2em 0.5em; color: var(--action); font-weight: 600; font-size: 1.25em; }
+.content a { color: var(--action); text-decoration: underline; }
+.content blockquote { border-inline-start: 3px solid var(--rose); padding-inline-start: 0.85em; color: var(--label); }
 .content ul { list-style: disc; padding-inline-start: 1.5em; }
 .content ol { list-style: decimal; padding-inline-start: 1.5em; }
-.content pre { overflow-x: auto; padding: 0.75rem; border-radius: 0.5rem; background: #1e1723; }
-.content hr { border-color: #71574a; }
+.content pre { overflow-x: auto; padding: 0.75rem; border-radius: 0.5rem; background: var(--chrome); }
+.content hr { border-color: var(--edge); }
 .content :is(img, video, iframe, :global(.video-embed)) { max-width: 100%; }
 .content :is(img, video, iframe) { display: block; border-radius: 0.6rem; }
 .content img { height: auto; }
 .content iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; }
+
+.reader[data-theme="light"] .content span[style*="--dialogue"] {
+  color: oklch(from var(--dialogue) min(l, 0.52) c h) !important;
+}
+@media (max-width: 600px) {
+  .toolbarInner { gap: 4px; }
+  .title { flex-basis: 100%; }
+  .controls { width: 100%; justify-content: space-between; gap: 2px; }
+  .controls > button, .ambience button { min-width: 34px; min-height: 36px; padding-inline: 5px; }
+  .toolbar { padding: 6px 8px; }
+}

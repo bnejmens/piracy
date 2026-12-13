@@ -11,7 +11,7 @@
   box-shadow: 0 24px 100px #130d1bb3;
   overflow: hidden;
 }
-.writer, .imageDialog {
+.writer, .imageDialog, .readerPalette {
   color-scheme: dark;
   --paper: #211a2c;
   --ink: #f4e7d5;
@@ -27,7 +27,7 @@
   --active: #f6d799;
   --error: #ffabb7;
 }
-.writer[data-theme="light"], .imageDialog[data-theme="light"] {
+.writer[data-theme="light"], .imageDialog[data-theme="light"], .readerPalette[data-theme="light"] {
   color-scheme: light;
   --paper: #fff6e9;
   --ink: #352b40;
@@ -141,3 +141,7 @@
 }
 .imageDialog button:disabled { opacity: .48; }
 .imageDialog :focus-visible { outline: 2px solid var(--rose); }
+
+.readerPalette .themes button { color: var(--label); }
+.readerPalette .themes button[aria-pressed=true] { color: var(--contrast); }
+.readerPalette .themes button:not([aria-pressed=true]):hover { background: var(--hover); }

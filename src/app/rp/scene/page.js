@@ -173,6 +173,27 @@ export default function RPPage() {
   const [postsError, setPostsError] = useState('')
   const postsRequest = useRef(0)
   const postsScroll = useRef(null)
+  useLayoutEffect(() => {
+    const pane = postsScroll.current
+    if (!pane) return
+    function positionPage() {
+      const last = postPage.toEnd && Array.from(pane.querySelectorAll('[data-rp-reply]')).at(-1)
+      pane.scrollTop = last ? pane.scrollTop + last.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8 : 0
+    }
+    if (pane.clientHeight || typeof ResizeObserver === 'undefined') {
+      positionPage()
+      return
+    }
+    // On mobile the reading pane can be hidden when the reply is published.
+    const observer = new ResizeObserver(() => {
+      if (!pane.clientHeight) return
+      observer.disconnect()
+      positionPage()
+    })
+    observer.observe(pane)
+    return () => observer.disconnect()
+  }, [postPage])
+
   const [reader, setReader] = useState(null)
   const [readerTextSize, setReaderTextSize] = useState(19)
   const readerTrigger = useRef(null)
@@ -528,11 +549,7 @@ const loadTopics = async () => {
       if (request !== postsRequest.current) return
       if (error) throw error
       setPosts(data || [])
-      setPostPage({ topicId, number, total })
-      requestAnimationFrame(() => {
-        if (request !== postsRequest.current || !postsScroll.current) return
-        postsScroll.current.scrollTop = toEnd ? postsScroll.current.scrollHeight : 0
-      })
+      setPostPage({ topicId, number, total, toEnd })
     } catch (error) {
       if (request === postsRequest.current) setPostsError(error.message || 'Impossible de charger les réponses.')
     } finally {
@@ -727,6 +744,46 @@ const loadTopics = async () => {
     await loadPosts(topic.id, undefined, { toEnd: true })
   }
 
+  const themeKey = session?.user?.id ? 'always:rp:writer-theme:' + session.user.id : null
+  const [theme, setTheme] = useState('dark')
+  useLayoutEffect(() => {
+    if (!themeKey) return
+    try { setTheme(localStorage.getItem(themeKey) === 'light' ? 'light' : 'dark') }
+    catch { setTheme('dark') }
+  }, [themeKey])
+
+  function chooseTheme(next) {
+    setTheme(next)
+    if (!themeKey) return
+    try { localStorage.setItem(themeKey, next) }
+    catch { /* La préférence reste disponible pour la session. */ }
+  }
+
+  const themeControls = (
+    <div className={styles.themes} role="group" aria-label="Thème de lecture et de rédaction">
+      <button type="button" aria-label="Thème sombre" title="Thème sombre" aria-pressed={theme === 'dark'} onClick={() => chooseTheme('dark')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A9 9 0 0 1 9.8 3.5a9 9 0 1 0 10.7 10.7Z" /></svg>
+        <span>Sombre</span>
+      </button>
+      <button type="button" aria-label="Thème clair" title="Thème clair" aria-pressed={theme === 'light'} onClick={() => chooseTheme('light')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+        </svg>
+        <span>Clair</span>
+      </button>
+    </div>
+  )
+
+  const sceneInfo = useRef(null)
+  const participants = participantsIndex[activeTopic?.id] || []
+  const canEditMusic = activeTopic && !activeTopic.is_archived && session &&
+    (activeTopic.author_id === session.user.id || activeTopic.created_by === session.user.id)
+  function closeSceneMenus() {
+    setSceneMenuOpen(false)
+    setZonesMenuOpen(false)
+  }
+
   /* ---------- RENDER ---------- */
   return (
     
@@ -745,17 +802,17 @@ const loadTopics = async () => {
   )}
 
   <SiteTopbar title="Scènes RP" />
-  <div className="relative z-30 shrink-0 border-b border-amber-200/15 bg-[#17111f]/85 px-3 py-2 sm:px-6">
-    <div className="mx-auto flex max-w-[1650px] flex-wrap items-center gap-2">
+  <div className="relative z-30 shrink-0 border-b border-amber-200/15 bg-[#17111f]/90 px-2 py-1.5 sm:px-4">
+    <div className="mx-auto flex max-w-[1650px] flex-wrap items-center gap-1 lg:flex-nowrap lg:gap-2">
       <button
         onClick={() => {
   setSceneMenuOpen(v => !v)
   setZonesMenuOpen(false)
 }}
         aria-expanded={sceneMenuOpen}
-        className="rounded-lg border border-amber-300/35 bg-amber-200/10 px-3 py-2 text-sm text-amber-100 hover:bg-amber-200/20"
+        className="rounded-lg border border-amber-300/35 bg-amber-200/10 px-2 py-1.5 text-sm text-amber-100 hover:bg-amber-200/20"
       >
-        Tous les RP ▾
+        <span className="hidden sm:inline">Tous les </span>RP ▾
       </button>
 
       <nav className="flex flex-wrap gap-1 text-sm">
@@ -769,13 +826,13 @@ const loadTopics = async () => {
       setSceneMenuOpen(false)
     }}
     aria-expanded={zonesMenuOpen}
-    className="rounded-lg px-3 py-2 text-amber-50 hover:bg-white/10"
+    className="rounded-lg px-2 py-1.5 text-amber-50 hover:bg-white/10"
   >
-    Zones RP ▾
+    Zones<span className="hidden sm:inline"> RP</span> ▾
   </button>
   
 {zonesMenuOpen && (
-  <div className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1rem)] max-h-[75vh] overflow-y-auto rounded-xl border border-amber-200/25 bg-[#241b30] p-2 shadow-2xl sm:left-0 sm:right-auto">
+  <div className="absolute -left-16 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1rem)] max-h-[75vh] overflow-y-auto rounded-xl border border-amber-200/25 bg-[#241b30] p-2 shadow-2xl sm:left-0 sm:right-auto">
 
     {/* Retour à l'accueil des quatre zones */}
     <button
@@ -844,11 +901,58 @@ const loadTopics = async () => {
 
 
       </nav>
+      <div className="order-first flex w-full min-w-0 items-center gap-2 lg:order-none lg:ml-2 lg:w-auto lg:flex-1 lg:border-l lg:border-white/15 lg:pl-4">
+        <h2 className="min-w-0 flex-1 truncate font-serif text-lg text-amber-100 xl:text-xl" title={activeTopic?.title}>
+          {activeTopic?.title || 'Lecture RP'}
+        </h2>
+        {activeTopic?.is_archived && <span className="text-xs text-amber-200">Archivé</span>}
+    {/* Navigation téléphone */}
+    <div className="flex shrink-0 gap-1 lg:hidden">
+
+      <button
+        onClick={() => setMobilePane('read')}
+        className={`rounded-lg px-3 py-2 text-sm ${
+          mobilePane === 'read'
+            ? 'bg-amber-300 text-[#231b22]'
+            : 'bg-white/10'
+        }`}
+      >
+        Lire
+      </button>
+
+      <button
+        onClick={() => setMobilePane('write')}
+        className={`rounded-lg px-3 py-2 text-sm ${
+          mobilePane === 'write'
+            ? 'bg-amber-300 text-[#231b22]'
+            : 'bg-white/10'
+        }`}
+      >
+        Écrire
+      </button>
+    </div>
+      </div>
+      {activeTopic && <button type="button" aria-haspopup="dialog" title="Lieu, participants et bande-son"
+        onClick={() => { closeSceneMenus(); sceneInfo.current.showModal() }}
+        className="ml-auto shrink-0 rounded-lg px-2 py-2 text-xs text-amber-50 hover:bg-white/10 sm:text-sm">
+        Infos <span className="hidden sm:inline">· {participants.length} participant{participants.length > 1 ? 's' : ''}</span>
+      </button>}
+      {soundtrack && <button type="button" title={'Écouter ' + soundtrack.title} aria-label={'Écouter ' + soundtrack.title}
+        onClick={() => { closeSceneMenus(); setSoundtrackError(''); setSoundtrackOpen(true) }}
+        className="flex min-w-0 items-center gap-2 rounded-lg border border-amber-200/25 bg-amber-200/10 px-2 py-1.5 text-sm text-amber-100">
+        ♫ <span className="hidden max-w-[9rem] truncate sm:block">{soundtrack.title}</span>
+      </button>}
+      {canEditMusic && <button type="button" title={soundtrack ? 'Modifier la bande-son' : 'Ajouter une bande-son'}
+        aria-label={soundtrack ? 'Modifier la bande-son' : 'Ajouter une bande-son'}
+        onClick={() => { closeSceneMenus(); editSoundtrack() }}
+        className="shrink-0 rounded-lg border border-white/15 px-2 py-1 text-sm hover:bg-white/10">
+        {soundtrack ? '✎' : '+ ♫'}
+      </button>}
     </div>
 
     {/* Menu déroulant des scènes */}
     {sceneMenuOpen && (
-      <div className="absolute left-2 right-2 top-full z-50 mt-2 max-h-[75vh] overflow-hidden rounded-2xl border border-amber-200/25 bg-[#241b30] shadow-2xl sm:left-auto sm:right-6 sm:w-[520px]">
+      <div className="absolute left-2 right-2 top-full z-50 mt-2 max-h-[70dvh] overflow-y-auto rounded-2xl border border-amber-200/25 bg-[#241b30] shadow-2xl sm:left-4 sm:right-auto sm:w-[520px]">
 
         <div className="border-b border-amber-200/15 p-3">
 
@@ -964,86 +1068,31 @@ const loadTopics = async () => {
     )}
   </div>
 
-  {/* Titre et localisation */}
-  <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-amber-200/10 bg-[#15111d]/70 px-4 py-3 lg:px-6">
-    <div className="min-w-0">
-
-      <h2 className="truncate font-serif text-lg text-amber-100 sm:text-2xl">
-        {activeTopic?.title || 'Lecture RP'}
-      </h2>
-      {activeTopic?.is_archived && <span className="mt-1 inline-flex rounded-full border border-amber-200/25 bg-amber-200/10 px-2 py-0.5 text-[11px] text-amber-100">Archivé · Lecture seule</span>}
-
-      <p className="truncate text-xs text-amber-200/65">
-        {placeLabel(activeTopic)}
-      </p>
-
-      {/* Personnages ayant publié dans ce topic (une seule fois par personnage). */}
-      {activeTopic && (() => {
-        const participants = participantsIndex[activeTopic.id] || []
-        const shown = participants.slice(0, 6)
-        const remaining = participants.length - shown.length
-
-        return (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="shrink-0 text-xs text-amber-100/75">
-              {participants.length} participant{participants.length > 1 ? 's' : ''}
-            </span>
-            <div className="flex items-center -space-x-1.5" aria-label="Personnages participants">
-              {shown.map(character => (
-                <button
-                  key={character.id}
-                  type="button"
-                  onClick={() => openPosterCard(null, character.id)}
-                  title={`Voir la fiche de ${character.name}`}
-                  aria-label={`Voir la fiche de ${character.name}`}
-                  className="relative z-0 grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-[#211928] bg-[#4c3b54] text-[10px] font-semibold text-amber-50 transition hover:z-10 hover:scale-110 hover:border-amber-300 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-amber-300"
-                >
-                  {character.avatar_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={character.avatar_url} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
-                  ) : (
-                    <span>{(character.name || '?').charAt(0).toUpperCase()}</span>
-                  )}
-                </button>
-              ))}
-              {remaining > 0 && (
-                <span className="relative grid h-7 min-w-7 place-items-center rounded-full border-2 border-[#211928] bg-[#4c3b54] px-1 text-[10px] font-semibold text-amber-50">
-                  +{remaining}
-                </span>
-              )}
-            </div>
-          </div>
-        )
-      })()}
-    </div>
-
-    {/* Navigation téléphone */}
-    <div className="flex shrink-0 gap-1 lg:hidden">
-
-      <button
-        onClick={() => setMobilePane('read')}
-        className={`rounded-lg px-3 py-2 text-sm ${
-          mobilePane === 'read'
-            ? 'bg-amber-300 text-[#231b22]'
-            : 'bg-white/10'
-        }`}
-      >
-        Lire
-      </button>
-
-      <button
-        onClick={() => setMobilePane('write')}
-        className={`rounded-lg px-3 py-2 text-sm ${
-          mobilePane === 'write'
-            ? 'bg-amber-300 text-[#231b22]'
-            : 'bg-white/10'
-        }`}
-      >
-        Écrire
-      </button>
-    </div>
-  </div>
-
+  {activeTopic && (
+    <dialog ref={sceneInfo} aria-labelledby="scene-info-title"
+      className="m-auto max-h-[85dvh] w-[min(94vw,34rem)] overflow-auto rounded-2xl border border-amber-100/20 bg-[#21182c] text-amber-50 shadow-2xl backdrop:bg-black/65">
+      <div className="flex items-start justify-between gap-3 px-5 pt-4">
+        <h2 id="scene-info-title" className="break-words font-serif text-xl text-amber-100">{activeTopic.title}</h2>
+        <button type="button" className="rounded-lg border border-white/15 px-3 py-1 text-sm" onClick={() => sceneInfo.current.close()}>Fermer</button>
+      </div>
+      <p className="px-5 py-2 text-sm text-amber-200/75">{placeLabel(activeTopic)}</p>
+      <div className="p-5 pt-2">
+        <h3 className="mb-2 text-sm text-white/70">Participants ({participants.length})</h3>
+        <div className="flex flex-wrap gap-2">
+          {participants.map(character => (
+            <button type="button" key={character.id} onClick={() => {
+              sceneInfo.current.close()
+              openPosterCard(null, character.id)
+            }} className="flex max-w-full items-center gap-2 rounded-full bg-white/10 py-1 pl-1 pr-3 text-sm hover:bg-white/15">
+              {character.avatar_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={character.avatar_url} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
+              ) : <span className="grid h-8 w-8 place-items-center rounded-full bg-white/10">{character.name?.[0]}</span>}
+              <span className="truncate">{character.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
   {/* Bande-son facultative : seuls les morceaux publics sont présentés. */}
   {activeTopic && (soundtrack || activeTopic.author_id === session?.user?.id || activeTopic.created_by === session?.user?.id) && (
     <div className="relative z-10 shrink-0 border-b border-amber-200/15 bg-[#231a2d]/90 px-3 py-2 lg:px-6">
@@ -1067,23 +1116,27 @@ const loadTopics = async () => {
                 />
               ) : <span aria-hidden="true">♫</span>}
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 basis-40 flex-1">
               <p className="text-[11px] uppercase tracking-wide text-amber-200/70">Bande-son proposée par l’auteur</p>
               <p className="truncate text-sm font-semibold text-amber-50">{soundtrack.title}</p>
               <p className="truncate text-[11px] text-white/55">Par {soundtrack.creator} · Écoute facultative</p>
             </div>
-            <button type="button" onClick={() => { setSoundtrackError(''); setSoundtrackOpen(true) }} className="rounded-lg border border-amber-200/30 bg-amber-200/15 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/25">▶ Écouter</button>
+            <button type="button" onClick={() => { sceneInfo.current.close(); setSoundtrackError(''); setSoundtrackOpen(true) }} className="rounded-lg border border-amber-200/30 bg-amber-200/15 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/25">▶ Écouter</button>
           </>
         ) : <span className="min-w-0 flex-1 text-xs text-white/55">Aucune bande-son publique pour ce RP.</span>}
         {!activeTopic.is_archived && (activeTopic.author_id === session?.user?.id || activeTopic.created_by === session?.user?.id) && (
-          <button type="button" onClick={editSoundtrack} className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs text-white/85 hover:bg-white/15">{soundtrack ? 'Modifier la bande-son' : '+ Ajouter une bande-son'}</button>
+          <button type="button" onClick={() => { sceneInfo.current.close(); editSoundtrack() }} className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs text-white/85 hover:bg-white/15">{soundtrack ? 'Modifier la bande-son' : '+ Ajouter une bande-son'}</button>
         )}
       </div>
     </div>
   )}
 
+
+    </dialog>
+  )}
+
   {/* Deux colonnes sur ordinateur, un panneau sur téléphone */}
-  <div className="rp-scene-grid relative z-10 grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3 lg:grid-cols-[minmax(280px,38%)_minmax(0,1fr)] lg:gap-5 lg:p-5">
+  <div className="rp-scene-grid relative z-10 grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3 lg:grid-cols-[minmax(280px,38%)_minmax(0,1fr)]">
 
 
         {/* -------- ÉDITEUR -------- */}
@@ -1097,7 +1150,7 @@ style={{
 }}
         >
           {activeTopic?.is_archived ? <p className="p-4 text-amber-100">Ce RP est archivé · Lecture seule</p> :
-            draftKey ? <SceneWriter key={draftKey} draftKey={draftKey} accountId={session.user.id} activeTopic={activeTopic}
+            draftKey ? <SceneWriter key={draftKey} draftKey={draftKey} theme={theme} themeControls={themeControls} activeTopic={activeTopic}
               dialogueColor={dialogueColor} publishPost={publishPost} /> :
             <p className="p-4">{activeTopic ? 'Sélectionne un personnage pour écrire' : 'Sélectionne un sujet pour écrire'}</p>}
         </section>
@@ -1113,9 +1166,6 @@ style={{
   }}
 >
 
-          <header className="sticky top-0 z-10 px-4 py-3 border-b border-white/10 text-white/90 font-medium bg-white/10 bg-[#32263f]/80 backdrop-blur-sm">
-            {activeTopic ? activeTopic.title : 'Posts'}
-          </header>
           {activeTopic?.id === postPage.topicId && postPage.total > POSTS_PER_PAGE && (
             <nav aria-label="Pagination des réponses" className="flex shrink-0 items-center justify-center gap-3 border-b border-white/10 px-2 py-1 text-xs sm:text-sm">
               <button type="button" disabled={postsLoading || postPage.number <= 1}
@@ -1132,13 +1182,26 @@ style={{
             {activeTopic?.id === postPage.topicId && posts.map(p => {
               const mine = p.author_id === session?.user?.id
               return (
-                <div key={p.id} className="min-w-0 space-y-2">
+                <div key={p.id} data-rp-reply className="min-w-0 space-y-2">
                 <article
                          className="relative rounded-2xl border px-4 py-3"
                          style={frost(mine ? GLASS.cardMine : GLASS.cardOther)}>
 
-                  {mine && !activeTopic?.is_archived && editingPostId !== p.id && (
-                    <div className="absolute right-3 top-3 flex gap-2">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <PostHeader
+  authorCharacterId={p.author_character_id}
+  createdAt={p.created_at}
+  onAvatarClick={p.author_character_id ? () => openPosterCard(p.author_id, p.author_character_id) : undefined}
+/>
+                    {editingPostId !== p.id && (
+                      <div className="ml-auto flex flex-wrap items-center gap-2">
+                      <button type="button" data-reader-trigger aria-haspopup="dialog"
+                        onClick={event => openPostReader(event, p.id)}
+                        className="rounded-lg border border-amber-200/25 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/10">
+                        <span aria-hidden="true">⛶ </span>Agrandir
+                      </button>
+                  {mine && !activeTopic?.is_archived && (
+                    <div className="flex gap-2">
                       <button
                         onClick={() => startEditPost(p)}
                         className="rounded-md border border-white/20 bg-white/10 text-white text-xs px-2 py-1 hover:bg-white/15"
@@ -1156,11 +1219,10 @@ style={{
                     </div>
                   )}
 
-                  <PostHeader
-  authorCharacterId={p.author_character_id}
-  createdAt={p.created_at}
-  onAvatarClick={p.author_character_id ? () => openPosterCard(p.author_id, p.author_character_id) : undefined}
-/>
+
+                      </div>
+                    )}
+                  </div>
 
                   {editingPostId === p.id ? (
                     <div className="space-y-2">
@@ -1196,11 +1258,6 @@ style={{
                         }}
                         dangerouslySetInnerHTML={{ __html: p.content_html }}
                       />
-                      <button type="button" data-reader-trigger aria-haspopup="dialog"
-                        onClick={event => openPostReader(event, p.id)}
-                        className="mt-3 rounded-lg border border-amber-200/25 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/10">
-                        Lire en grand
-                      </button>
                     </>
                   )}
                 </article>
@@ -1234,7 +1291,7 @@ style={{
       </div>
 
 {reader && reader.topicId === activeTopic?.id && (
-  <RpPostReader key={reader.postId} title={activeTopic?.title} initialPosts={reader.posts}
+  <RpPostReader key={reader.postId} theme={theme} themeControls={themeControls} palette={styles.readerPalette} title={activeTopic?.title} initialPosts={reader.posts}
     startPostId={reader.postId} hasPrevious={reader.hasPrevious} hasNext={reader.hasNext}
     loadPosts={(direction, boundary) => loadReaderPosts(reader.topicId, direction, boundary)}
     renderByline={post => <PostHeader authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
@@ -1343,19 +1400,7 @@ style={{
 
 /* ----------------- composants utilitaires ----------------- */
 
-function SceneWriter({ draftKey, accountId, activeTopic, dialogueColor, publishPost }) {
-  const themeKey = 'always:rp:writer-theme:' + accountId
-  const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem(themeKey) === 'light' ? 'light' : 'dark' }
-    catch { return 'dark' }
-  })
-
-  function chooseTheme(next) {
-    setTheme(next)
-    try { localStorage.setItem(themeKey, next) }
-    catch { /* The theme can still be changed without persistent storage. */ }
-  }
-
+function SceneWriter({ draftKey, theme, themeControls, activeTopic, dialogueColor, publishPost }) {
   const { draft, save: setRaw } = useRpDraft(draftKey)
   const raw = draft.value
   const words = useMemo(() => countWords(raw), [raw])
@@ -1551,8 +1596,8 @@ onVimeo={() => {
     </div>
   )
   return <>
-    <header className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#32263f]/80 px-4 py-3 text-white/90">
-      <h2 className="truncate font-medium">{activeTopic.title}</h2>
+    <header className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#32263f]/80 px-4 py-1.5 text-white/90">
+      <h2 className="truncate text-sm font-medium">Rédiger une réponse</h2>
       <button type="button" disabled={publishing} aria-haspopup="dialog" onClick={() => resize(true)}
         className="flex shrink-0 items-center gap-2 rounded-lg border border-amber-100/20 px-3 py-1 text-sm text-amber-100 hover:bg-white/10">
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -1566,19 +1611,7 @@ onVimeo={() => {
         <div className={styles.bar}>
           <h2 id="writer-title">{activeTopic.title}</h2>
           <div className={styles.controls}>
-            <div className={styles.themes} role="group" aria-label="Thème de rédaction">
-              <button type="button" aria-label="Thème sombre" title="Thème sombre" aria-pressed={theme === 'dark'} onClick={() => chooseTheme('dark')}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A9 9 0 0 1 9.8 3.5a9 9 0 1 0 10.7 10.7Z" /></svg>
-                <span>Sombre</span>
-              </button>
-              <button type="button" aria-label="Thème clair" title="Thème clair" aria-pressed={theme === 'light'} onClick={() => chooseTheme('light')}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
-                </svg>
-                <span>Clair</span>
-              </button>
-            </div>
+            {themeControls}
             <button type="button" aria-label="Réduire le texte" disabled={size <= 15} onClick={() => setSize(size - 2)}>A−</button>
             <button type="button" aria-label="Agrandir le texte" disabled={size >= 29} onClick={() => setSize(size + 2)}>A+</button>
             <button type="button" aria-expanded={music} onClick={() => { setMusicLoaded(true); setMusic(!music) }}>♫ Playlists</button>
@@ -1684,21 +1717,21 @@ function PostHeader({ authorCharacterId, createdAt, onAvatarClick }) {
   const initial = (name[0] || '?').toUpperCase()
 
   return (
-    <div className="flex items-center gap-3 mb-3">
+    <div className="flex min-w-0 flex-1 basis-44 items-center gap-3">
       <button
         type="button"
         onClick={onAvatarClick}
         disabled={!display || !authorCharacterId || !onAvatarClick}
-        className="w-20 h-20 rounded-full overflow-hidden ring-2 ring-white/25 bg-white/10 shadow-[0_8px_24px_rgba(0,0,0,.25)] focus:outline-none hover:ring-amber-300/60 transition"
+        className="h-12 w-12 shrink-0 rounded-full overflow-hidden ring-2 ring-white/25 bg-white/10 shadow-[0_8px_24px_rgba(0,0,0,.25)] focus:outline-none hover:ring-amber-300/60 transition"
         title={display && authorCharacterId && onAvatarClick ? "Voir la fiche" : undefined}
       >
         {authorCharacterId && display?.avatar_url
           ? <img src={display.avatar_url} alt="" className="w-full h-full object-cover" />
-          : <div className="grid place-items-center w-full h-full text-white/80 text-lg">{initial}</div>}
+          : <div className="grid place-items-center w-full h-full opacity-80 text-lg">{initial}</div>}
       </button>
-      <div className="leading-tight">
-        <div className="text-white text-lg font-semibold">{name}</div>
-        <div className="text-white/60 text-xs">{new Date(createdAt).toLocaleString()}</div>
+      <div className="min-w-0 leading-tight">
+        <div className="break-words font-semibold">{name}</div>
+        <div className="text-xs opacity-70">{new Date(createdAt).toLocaleString()}</div>
       </div>
     </div>
   )

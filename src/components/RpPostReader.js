@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import SoundTrigger from './audio/SoundTrigger'
 import styles from './RpPostReader.module.css'
 
-export default function RpPostReader({ title, initialPosts, startPostId, hasPrevious, hasNext, loadPosts, renderByline, textSize, onTextSizeChange, onClose }) {
+export default function RpPostReader({ theme, themeControls, palette, title, initialPosts, startPostId, hasPrevious, hasNext, loadPosts, renderByline, textSize, onTextSizeChange, onClose }) {
   const dialogRef = useRef(null)
   const closeRef = useRef(null)
   const scrollRef = useRef(null)
@@ -17,6 +17,13 @@ export default function RpPostReader({ title, initialPosts, startPostId, hasPrev
   const [more, setMore] = useState({ previous: hasPrevious, next: hasNext })
   const [loading, setLoading] = useState(null)
   const [failed, setFailed] = useState({})
+
+  // Keep the author's hue while limiting brightness on the ivory page.
+  useLayoutEffect(() => {
+    for (const span of scrollRef.current.querySelectorAll('span[style]')) {
+      if (span.style.color) span.style.setProperty('--dialogue', span.style.color)
+    }
+  }, [posts])
 
   const loadMore = useCallback(async direction => {
     if (readingRef.current || !more[direction]) return
@@ -86,11 +93,12 @@ export default function RpPostReader({ title, initialPosts, startPostId, hasPrev
   }, [startPostId])
 
   return (
-    <dialog ref={dialogRef} aria-labelledby="rp-reader-title" onClose={onClose} className={styles.reader}>
+    <dialog ref={dialogRef} aria-labelledby="rp-reader-title" onClose={onClose} data-theme={theme} className={[styles.reader, palette].join(' ')}>
       <div className={styles.toolbar}>
         <div className={styles.toolbarInner}>
           <h2 id="rp-reader-title" className={styles.title}>{title || 'Lecture du RP'}</h2>
           <div className={styles.controls}>
+            {themeControls}
             <button type="button" aria-label="Réduire la taille du texte" title="Réduire le texte"
               disabled={textSize <= 17} onClick={() => onTextSizeChange(textSize - 2)}>A−</button>
             <button type="button" aria-label="Agrandir le texte" title="Agrandir le texte"
