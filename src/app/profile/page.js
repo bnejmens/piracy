@@ -489,7 +489,7 @@ const canEdit = !!me?.id && ownsCurrentChar
                 onChange={e => onChange("dialogue_color", e.target.value)}
                 className="h-9 w-12 cursor-pointer rounded-lg border border-white/15 bg-white/5 p-1" />
               <code>{form.dialogue_color.toUpperCase()}</code>
-              <span style={{ color: form.dialogue_color }}>"Bonjour !"</span>
+              <span style={{ color: form.dialogue_color }}>&quot;Bonjour !&quot;</span>
             </span>
           </Labeled>
 
