@@ -1,7 +1,8 @@
 // src/app/messages/page.js
 'use client'
 
-import { useEffect, useMemo, useState, useRef } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useMemo, useState, useRef } from 'react'
+import { PAGE, messageQuery, mergeMessages } from '@/lib/chatWindow.mjs'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -84,8 +85,6 @@ export default function MessagesPage() {
     setEmojiOpen(false)
     setKeyboardOpen(false)
   }
-  const scrollToBottom = () =>
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   const short = (s, n = 48) => (s?.length > n ? s.slice(0, n) + '…' : s || '')
 
   /* ==================== BOOT ==================== */
@@ -113,14 +112,17 @@ export default function MessagesPage() {
 
         const { data: mineChars, error: eChars } = await supabase
           .from('characters')
-          .select('id, name, avatar_url, user_id')
+          .select('id, name, avatar_url, user_id, is_active')
           .eq('user_id', session.user.id)
-          .eq('is_active', true)
+
           .eq('is_archived', false)
           .order('created_at', { ascending: true })
         if (eChars) throw eChars
         setMyChars(mineChars || [])
 
+        const speaker = mineChars.find(ch=>ch.is_active)?.id || mineChars.find(ch=>ch.id===myProfile?.active_character_id)?.id || mineChars[0]?.id || null
+        speakerRef.current = speaker
+        setCurrentSpeakerId(speaker)
         await loadConversations()
       } catch (e) {
         setError(e.message || String(e))
@@ -131,17 +133,11 @@ export default function MessagesPage() {
     run()
   }, [router])
 
-  /* Perso parlant par défaut */
-  useEffect(() => {
-    if (!currentSpeakerId && myChars?.length) {
-      setCurrentSpeakerId(myChars.find(ch => ch.id === me?.active_character_id)?.id || myChars[0].id)
-    }
-  }, [myChars, currentSpeakerId])
-
   useEffect(() => {
     const onCharacterChanged = event => {
       const { characterId, character } = event.detail || {}
       if (!characterId) return
+      setEditing(null)
       setCurrentSpeakerId(characterId)
       if (character?.id === characterId) {
         setMyChars(current => [{ ...character, user_id: session?.user?.id }, ...current.filter(item => item.id !== characterId)])
@@ -152,52 +148,202 @@ export default function MessagesPage() {
   }, [session?.user?.id])
 
   /* ==================== LOADERS ==================== */
-  const loadConversations = async () => {
-    const { data: convs, error } = await supabase
-      .from('conversations')
-      .select('id, is_group, is_private, direct_key, title, created_by, last_message_at, created_at')
-      .order('last_message_at', { ascending: false, nullsFirst: true })
-      .order('created_at', { ascending: false, nullsFirst: true })
-      .limit(50)
-    if (error) throw error
-    setConvos(convs || [])
-
-    const ids = (convs || []).map(c => c.id)
-    if (!ids.length) {
-      setLastMsgByConv({})
-      setParticipantsByConv({})
-      return
-    }
-
-    // Derniers messages
-    const { data: msgs, error: e2 } = await supabase
-      .from('messages')
-      .select('id, conversation_id, content, created_at')
-      .in('conversation_id', ids)
-      .order('conversation_id', { ascending: true })
-      .order('created_at', { ascending: false })
-    if (e2) throw e2
-
-    const map = {}
-    for (const m of msgs) {
-      if (!map[m.conversation_id]) map[m.conversation_id] = { id: m.id, content: m.content, created_at: m.created_at }
-    }
-    setLastMsgByConv(map)
-
-    // Participants des groupes
-    const { data: parts, error: e3 } = await supabase
-      .from('conversation_participants')
-      .select('conversation_id, user_id, character_id')
-      .in('conversation_id', ids)
-    if (e3) throw e3
-
-    const pByConv = {}
-    for (const row of parts || []) {
-      if (!pByConv[row.conversation_id]) pByConv[row.conversation_id] = []
-      pByConv[row.conversation_id].push({ user_id: row.user_id, character_id: row.character_id })
-    }
-    setParticipantsByConv(pByConv)
+  const [moreConvs, setMoreConvs] = useState(false)
+  const inboxLimit = useRef(50)
+  const inboxVersion = useRef(0)
+  const speakerRef = useRef(null)
+  const [pendingHistory, setPendingHistory] = useState(false)
+  const [older, setOlder] = useState(false)
+  const [chatError, setChatError] = useState('')
+  const [newBelow, setNewBelow] = useState(false)
+  const [away, setAway] = useState(false)
+  const pane = useRef(null)
+  const anchor = useRef(null)
+  const openId = useRef(null)
+  const generation = useRef(0)
+  const historyLock = useRef(false)
+  const loaded = useRef(false)
+  const rows = useRef([])
+  const syncedThrough = useRef(null)
+  const seen = useRef('')
+  const drafts = useRef(new Map())
+  const draftKey = screen==='chat' && activeConv ? activeConv.id+':'+currentSpeakerId : null
+  useLayoutEffect(() => {
+    setInput(drafts.current.get(draftKey) || '')
+    setEditing(null)
+  }, [draftKey])
+  const previousDraft = useRef(null)
+  useLayoutEffect(() => {
+    if (draftKey && previousDraft.current === draftKey) drafts.current.set(draftKey,input)
+    previousDraft.current = draftKey
+  }, [input,draftKey])
+  const nearBottom = () => {
+    const el = pane.current
+    return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 72
   }
+
+  const loadConversations = useCallback(async () => {
+    const version = ++inboxVersion.current
+    const limit = inboxLimit.current
+    const {data,error} = await supabase.rpc('always_inbox', {
+      p_character:speakerRef.current, p_limit:limit,
+    })
+    if (version !== inboxVersion.current) return
+    if (error) throw error
+    const items = (data || []).slice(0,limit)
+    setMoreConvs(data.length > limit)
+    setConvos(items)
+    setParticipantsByConv(Object.fromEntries(items.map(c=>[c.id,c.participants])))
+    setLastMsgByConv(Object.fromEntries(items.filter(c=>c.last_id).map(c=>[
+      c.id,{id:c.last_id,content:c.preview || '',created_at:c.last_message_at}
+    ])))
+  }, [])
+
+  const markRead = useCallback(async () => {
+    const character = speakerRef.current
+    const last = rows.current.at(-1)
+    if (!character || !last || document.hidden || !nearBottom() || openId.current !== last.conversation_id) return
+    const key = character + ':' + last.id
+    if (seen.current === key) return
+    seen.current = key
+    const {error} = await supabase.rpc('always_seen',{p_character:character,p_message:last.id})
+    if (error) { if (seen.current === key) seen.current = ''; return }
+    if (seen.current === key && speakerRef.current === character) {
+      setConvos(all=>all.map(c=>c.id===last.conversation_id && c.last_id===last.id ? {...c,unread:0} : c))
+    }
+  }, [])
+
+  const jumpDown = useCallback(() => {
+    const el = pane.current
+    if (!el || !openId.current) return
+    el.scrollTop = el.scrollHeight
+    setNewBelow(false)
+    setAway(false)
+    void markRead()
+  }, [markRead])
+
+  const merge = useCallback((incoming, follow=false) => {
+    if (!openId.current || !incoming.length) return
+    const before = rows.current.at(-1)
+    const updated = mergeMessages(rows.current,incoming,openId.current)
+    rows.current = updated
+    setMessages(updated)
+    if (follow) requestAnimationFrame(jumpDown)
+    else if (before && updated.at(-1)?.id !== before.id) setNewBelow(true)
+  }, [jumpDown])
+
+  useLayoutEffect(() => {
+    const a = anchor.current
+    if (a && pane.current) {
+      const row = pane.current.querySelector('[data-mid="'+a.id+'"]')
+      if (row) pane.current.scrollTop += row.getBoundingClientRect().top - a.top
+      anchor.current = null
+    }
+  }, [messages])
+
+  const loadOlder = async () => {
+    if (historyLock.current || !older || !openId.current || !rows.current.length) return
+    const token = generation.current
+    historyLock.current = true
+    setPendingHistory(true)
+    setChatError('')
+    try {
+      const {data,error} = await messageQuery(supabase,openId.current,rows.current[0])
+      if (generation.current !== token) return
+      if (error) throw error
+      const first = pane.current?.querySelector('[data-mid]')
+      if (first && data.length) anchor.current = {id:first.dataset.mid,top:first.getBoundingClientRect().top}
+      setOlder(data.length>PAGE)
+      merge(data.slice(0,PAGE))
+    } catch {
+      if (token===generation.current) setChatError('Historique indisponible. Réessaie.')
+    } finally {
+      if (token===generation.current) { historyLock.current=false; setPendingHistory(false) }
+    }
+  }
+
+  useEffect(() => {
+    if (!currentSpeakerId || currentSpeakerId === speakerRef.current) return
+    speakerRef.current = currentSpeakerId
+    seen.current = ''
+    void loadConversations().then(markRead).catch(()=>setChatError('Actualisation impossible.'))
+  }, [currentSpeakerId,loadConversations,markRead])
+
+  useEffect(() => {
+    if (screen==='chat') return
+    generation.current++
+    openId.current = null
+    rows.current = []
+    loaded.current = false
+    setMessages([])
+    setChatError('')
+    if (screen==='conversations' && speakerRef.current) void loadConversations().catch(()=>setChatError('Actualisation impossible.'))
+  }, [screen,loadConversations])
+
+  useEffect(() => {
+    if (!session?.user?.id) return
+    let cancelled=false, running=false, again=false, timer, live=false
+    async function refresh() {
+      if (cancelled || document.hidden) return
+      if (running) { again=true; return }
+      running=true
+      const token=generation.current
+      const id=openId.current
+      try {
+        await loadConversations()
+        if (!id && !cancelled) setChatError('')
+        if (!id || !loaded.current || cancelled || token!==generation.current) return
+        let cursor=syncedThrough.current
+        let next=true
+        while (next && !cancelled && token===generation.current) {
+          const {data,error}=await messageQuery(supabase,id,cursor,true)
+          if (cancelled || token!==generation.current) return
+          if (error) throw error
+          const batch=data.slice(0,PAGE)
+          if (batch.length) merge(batch,nearBottom() && !document.hidden)
+          if (batch.length) syncedThrough.current=batch.at(-1)
+          next=data.length>PAGE
+          cursor=batch.at(-1)
+        }
+        setChatError('')
+        void markRead()
+      } catch {
+        if (!cancelled) setChatError('Synchronisation interrompue. Nouvelle tentative automatique.')
+      } finally {
+        running=false
+        if (again) { again=false; schedule() }
+      }
+    }
+    function schedule() {
+      clearTimeout(timer)
+      timer=setTimeout(refresh,250)
+    }
+    function receive({new:row,eventType}) {
+      if (cancelled) return
+      if (eventType==='UPDATE' && row.conversation_id===openId.current && loaded.current) {
+        const exists=rows.current.some(m=>m.id===row.id)
+        if (exists) merge([row])
+      }
+      schedule()
+    }
+    const channel=supabase.channel('always-inbox-'+session.user.id)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},receive)
+      .on('postgres_changes',{event:'UPDATE',schema:'public',table:'messages'},receive)
+      .subscribe(status=>{ live=status==='SUBSCRIBED'; if (live) schedule() })
+    let tick=0
+    const fallback=setInterval(()=>{ if (!live || ++tick%6===0) void refresh() },15000)
+    document.addEventListener('visibilitychange',schedule)
+    window.addEventListener('online',schedule)
+    return ()=>{
+      cancelled=true
+      clearTimeout(timer)
+      clearInterval(fallback)
+      document.removeEventListener('visibilitychange',schedule)
+      window.removeEventListener('online',schedule)
+      void supabase.removeChannel(channel)
+    }
+  },[session?.user?.id,loadConversations,merge,markRead])
+
 
   // Précharger les persos manquants pour les DMs c:a_b
   useEffect(() => {
@@ -255,24 +401,39 @@ export default function MessagesPage() {
 
   /* ==================== OPENERS / SEND ==================== */
   const openConversation = async (conv) => {
+    const token = ++generation.current
+    openId.current = conv.id
+    rows.current = []
+    anchor.current = null
+    seen.current = ''
+    loaded.current = false
+    historyLock.current = true
     setActiveConv(conv)
     setScreen('chat')
     closeComposerTools()
     setEditing(null)
     setEditError('')
+    setChatError('')
+    setOlder(false)
+    setAway(false)
+    setNewBelow(false)
     setMessages([])
-    const { data, error } = await supabase
-      .from('messages')
-      .select('id, conversation_id, sender_id, sender_character_id, content, created_at, edited_at')
-      .eq('conversation_id', conv.id)
-      .order('created_at', { ascending: true })
-      .limit(500)
-    if (error) {
-      alert(error.message || 'Conversation inaccessible')
-      setScreen('conversations')
-    } else {
-      setMessages(data || [])
-      setTimeout(scrollToBottom, 0)
+    setPendingHistory(true)
+    try {
+      const {data,error} = await messageQuery(supabase,conv.id)
+      if (token !== generation.current) return
+      if (error) throw error
+      setOlder(data.length>PAGE)
+      syncedThrough.current=data[0] || null
+      loaded.current=true
+      merge(data.slice(0,PAGE),true)
+    } catch {
+      if (token===generation.current) setChatError('Conversation inaccessible. Ferme-la et réessaie.')
+    } finally {
+      if (token===generation.current) {
+        historyLock.current=false
+        setPendingHistory(false)
+      }
     }
   }
 
@@ -309,7 +470,7 @@ export default function MessagesPage() {
   }
 
   const sendMessage = async () => {
-    if (!input.trim() || !session || !activeConv || sending) return
+    if (!loaded.current || !input.trim() || !session || !activeConv || sending) return
     setSending(true)
     try {
       await ensureMyMembership(activeConv.id, currentSpeakerId ?? null)
@@ -326,16 +487,12 @@ export default function MessagesPage() {
         .single()
       if (error) throw error
 
-      setMessages(m => [...m, data])
-      setInput('')
-
-      await supabase
-        .from('conversations')
-        .update({ last_message_at: new Date().toISOString() })
-        .eq('id', activeConv.id)
-
-      await loadConversations()
-      setTimeout(scrollToBottom, 0)
+      if (drafts.current.get(draftKey) === input) drafts.current.delete(draftKey)
+      if (openId.current === activeConv.id && speakerRef.current === currentSpeakerId) {
+        setInput(value=>value===input ? '' : value)
+        merge([data],true)
+      }
+      void loadConversations().catch(()=>setChatError('Message envoyé. Liste en attente de synchronisation.'))
     } catch (e) {
       alert(e?.message || String(e))
     } finally {
@@ -553,7 +710,7 @@ const createConversation = async () => {
         .select('id, content, edited_at')
         .single()
       if (error) throw error
-      setMessages(current => current.map(message => message.id === data.id ? { ...message, ...data } : message))
+      if (openId.current === original.conversation_id) merge([{...original,...data}])
       setLastMsgByConv(current => current[original.conversation_id]?.id === data.id
         ? { ...current, [original.conversation_id]: { ...current[original.conversation_id], content: data.content } }
         : current)
@@ -695,7 +852,13 @@ const createConversation = async () => {
           </div>
         )}
 
-        <div className="min-h-0 max-h-full flex-1 overflow-y-auto overscroll-contain">
+        <div ref={pane} style={{overflowAnchor:'none'}} onScroll={event=>{
+          if (screen!=='chat' || !loaded.current) return
+          const bottom=nearBottom()
+          setAway(!bottom)
+          if (bottom) { setNewBelow(false); void markRead() }
+          if (event.currentTarget.scrollTop<65 && !bottom && older && !chatError) void loadOlder()
+        }} className="min-h-0 max-h-full flex-1 overflow-y-auto overscroll-contain">
           {screen === 'conversations' && (
             <div className="p-3 space-y-1">
               <button type="button" onClick={openNewConv} className="mb-3 w-full rounded-xl bg-amber-300 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-amber-200">+ Écrire un message</button>
@@ -704,10 +867,12 @@ const createConversation = async () => {
                 const last = lastMsgByConv[c.id]
                 return <button key={c.id} type="button" onClick={() => openConversation(c)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-white/10">
                   <ConversationPortrait conv={c} />
+                  {c.unread>0 && <span aria-label={c.unread+' non lus'} className="rounded-full bg-amber-300 px-2 py-1 text-xs text-slate-950">{c.unread}</span>}
                   <div className="min-w-0 flex-1"><div className="truncate text-sm font-medium">{c.is_private ? "🔒 " : ""}{c.title?.trim() || info.label || 'Conversation'}</div><div className="truncate text-xs text-white/50">{last ? short(last.content, 58) : 'Aucun message'}</div></div>
                   <span className="shrink-0 text-[10px] text-white/40">{last?.created_at ? new Date(last.created_at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''}</span>
                 </button>
               })}
+              {moreConvs && <button className="w-full p-3 text-sm text-amber-200" onClick={()=>{inboxLimit.current+=50; void loadConversations().catch(()=>setChatError('Chargement impossible.'))}}>Afficher plus de conversations</button>}
               {!filteredConvos.length && <p className="p-5 text-center text-sm text-white/50">Aucune conversation trouvée.</p>}
             </div>
           )}
@@ -726,7 +891,9 @@ const createConversation = async () => {
           </div>}
 
           {screen === 'chat' && <div className="flex min-h-full min-w-0 flex-col justify-end gap-3 p-3 sm:p-4">
-            {!messages.length && <p className="py-8 text-center text-sm text-white/50">Début de la conversation</p>}
+            {older && <button type="button" disabled={pendingHistory} onClick={loadOlder} className="mx-auto py-2 text-sm text-amber-200">Afficher les messages précédents</button>}
+            {pendingHistory && !messages.length && <p role="status" className="text-center text-xs">Chargement…</p>}
+            {!messages.length && !pendingHistory && !chatError && <p className="py-8 text-center text-sm text-white/50">Début de la conversation</p>}
             {messages.map((m, index) => {
               const right = bubbleSides[index] === true
               const mine = isMine(m)
@@ -738,7 +905,7 @@ const createConversation = async () => {
               const bubbleColor = missing ? 'bg-slate-600 text-white'
                 : right ? (mine ? 'bg-sky-600/90 text-white' : 'bg-blue-700/90 text-white')
                 : 'bg-amber-200 text-slate-950'
-              return <div key={m.id} className={`flex items-end gap-2 ${right ? 'flex-row-reverse' : ''}`}>
+              return <div data-mid={m.id} key={m.id} className={`flex items-end gap-2 ${right ? 'flex-row-reverse' : ''}`}>
                 {(!mine || !right) && <Avatar name={senderName} src={sender?.avatar_url} size="h-8 w-8" />}
                 <div className="min-w-0 max-w-[80%]">
                   {editable && !editingThis && (
@@ -769,6 +936,8 @@ const createConversation = async () => {
           </div>}
         </div>
 
+        {chatError && <p role="status" className="p-2 text-center text-xs text-amber-200">{chatError}</p>}
+        {screen==='chat' && (away || newBelow) && <button onClick={jumpDown} className="shrink-0 bg-sky-900 py-2 text-sm text-white">{newBelow ? 'Nouveaux messages ↓' : 'Dernier message ↓'}</button>}
         {screen === 'chat' && <div className="shrink-0 border-t border-white/10 bg-slate-900/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-3">
           <form onSubmit={e => { e.preventDefault(); sendMessage() }} className="flex items-end gap-2">
             <textarea ref={inputRef} rows={1} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendMessage() } }} placeholder="Écrire un message…" className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-white/15 bg-white/10 px-3 py-3 text-sm outline-none placeholder:text-white/40" />
@@ -776,7 +945,7 @@ const createConversation = async () => {
             <button type="button" onClick={() => { inputRef.current?.blur(); setEmojiOpen(open => !open); setKeyboardOpen(false) }}
               aria-label="Émojis" aria-expanded={emojiOpen} aria-controls="message-emojis"
               className="rounded-xl border border-white/15 px-2.5 py-3 text-sm hover:bg-white/10">☺</button>
-            <button type="submit" disabled={sending || !input.trim()} className="rounded-xl bg-amber-300 px-3 py-3 text-sm font-semibold text-slate-950 disabled:opacity-40">➤</button>
+            <button type="submit" disabled={sending || !loaded.current || !input.trim()} className="rounded-xl bg-amber-300 px-3 py-3 text-sm font-semibold text-slate-950 disabled:opacity-40">➤</button>
           </form>
           {emojiOpen && (
             <div id="message-emojis" aria-label="Banque d’émojis" className="mt-2 min-w-0 rounded-xl border border-white/10 bg-slate-800">
@@ -799,3 +968,4 @@ const createConversation = async () => {
     </main>
   )
 }
+

@@ -39,14 +39,14 @@ function locationDescription(location) {
 }
 
 // Empile au maximum quatre portraits, sans augmenter la hauteur des cartes.
-function ParticipantAvatars({ ids, profiles }) {
+function ParticipantAvatars({ ids, profiles, topicId }) {
   const participants = [...ids].slice(0, 4)
   if (!participants.length) return null
 
   return (
     <span className="inline-flex shrink-0 items-center -space-x-1.5" aria-label="Portraits des participants">
       {participants.map(id => {
-        const profile = profiles[id]
+        const profile = profiles[topicId+':'+id] || profiles[id]
         const label = profile?.name || 'Participant'
         return (
           <span
@@ -102,7 +102,7 @@ const [inviteLoading, setInviteLoading] = useState(false)
   const [error, setError] = useState('')
 
   const reload = useCallback(async (uid) => {
-    const [zonesR, locationsR, topicsR, postsR, profileR] = await Promise.all([
+    const [zonesR, locationsR, topicsR, profileR] = await Promise.all([
       supabase.from('rp_zones').select('id,name,slug,description,image_url,display_order').eq('is_active', true).order('display_order'),
       supabase
   .from('rp_locations')
@@ -112,9 +112,10 @@ const [inviteLoading, setInviteLoading] = useState(false)
   .eq('is_active', true)
   .order('display_order'),
       supabase.from('rp_topics').select('id,title,author_id,created_by,created_at,location_id,is_archived,archived_at').order('created_at', { ascending: false }).limit(1000),
-      supabase.from('rp_posts').select('topic_id,author_user_id,author_character_id').limit(10000),
       supabase.from('profiles').select('pseudo,avatar_url,active_character_id,is_admin').eq('user_id', uid).maybeSingle(),
     ])
+    const postsR = topicsR.error || !topicsR.data.length ? {data:[]} :
+      await supabase.rpc('always_rp_authors',{p_topics:topicsR.data.map(t=>t.id)})
     const failed = [zonesR, locationsR, topicsR, postsR, profileR].find(r => r.error)
     if (failed) throw new Error(failed.error.message)
 
@@ -130,7 +131,7 @@ const userIds = [...new Set([
   ...allPosts.map(p => p.author_user_id),
   ...allTopics.map(t => t.author_id || t.created_by),
 ].filter(Boolean))]
-const characterIds = [...new Set(allPosts.map(p => p.author_character_id).filter(Boolean))]
+
 const portraits = {}
 
 if (userIds.length) {
@@ -145,20 +146,10 @@ if (userIds.length) {
   }
 }
 
-if (characterIds.length) {
-  const { data: authors, error: authorsError } = await supabase
-    .from('characters')
-    .select('id,user_id,name,avatar_url')
-    .in('id', characterIds)
-  if (!authorsError) {
-    for (const c of authors || []) {
-      if (c.user_id) {
-        portraits[c.user_id] = {
-          name: c.name || portraits[c.user_id]?.name || 'Personnage',
-          avatar: c.avatar_url || portraits[c.user_id]?.avatar || null,
-        }
-      }
-    }
+for (const post of allPosts) {
+  if (!post.author_character_id || !post.author_user_id) continue
+  portraits[post.topic_id+':'+post.author_user_id] = {
+    name:post.name || 'Personnage', avatar:post.avatar_url || portraits[post.author_user_id]?.avatar || null,
   }
 }
 setParticipantProfiles(portraits)
@@ -375,7 +366,7 @@ async function createTopic(e) {
           <p className="mt-1 text-xs text-amber-100/65">{placeLabel(t)}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-white/65">
             <span>{count} participant{count > 1 ? 's' : ''}</span>
-            <ParticipantAvatars ids={participantsByTopic.get(t.id) || new Set()} profiles={participantProfiles} />
+            <ParticipantAvatars topicId={t.id} ids={participantsByTopic.get(t.id) || new Set()} profiles={participantProfiles} />
             <span className="text-white/45">· {new Date(t.created_at).toLocaleDateString('fr-FR')}</span>
             {t.is_archived && <span className="rounded-full border border-amber-200/25 bg-black/20 px-2 py-0.5 text-amber-100/70">Archivé · Lecture seule</span>}
           </div>
@@ -721,3 +712,4 @@ async function createTopic(e) {
     </main>
   )
 }
+

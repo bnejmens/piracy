@@ -476,49 +476,21 @@ const loadTopics = async () => {
   if (!placesResult.error) setPlaces(placesResult.data || [])
 
   if (list.length) {
-    const { data: entries, error: postsError } = await supabase
-      .from('rp_posts')
-      .select('topic_id,author_character_id')
-      .in('topic_id', list.map(t => t.id))
-      .limit(10000)
-
-    if (!postsError && entries) {
-      const characterIds = [
-        ...new Set(entries.map(p => p.author_character_id).filter(Boolean))
-      ]
-
-      const { data: characters } = characterIds.length
-        ? await supabase
-            .from('characters')
-            .select('id,name,avatar_url')
-            .in('id', characterIds)
-        : { data: [] }
-
-      const byId = new Map(
-        (characters || []).map(c => [c.id, c])
-      )
-
-      const index = {}
-
-      for (const post of entries) {
-        const character = byId.get(post.author_character_id)
-        if (!character) continue
-
-        if (!index[post.topic_id]) {
-          index[post.topic_id] = new Map()
-        }
-
-        index[post.topic_id].set(character.id, character)
+    const { data: entries, error: postsError } = await supabase.rpc('always_rp_authors', {
+      p_topics: list.map(t=>t.id),
+    })
+    if (!postsError) {
+      const byTopic = new Map()
+      for (const row of entries || []) {
+        if (!row.author_character_id) continue
+        if (!byTopic.has(row.topic_id)) byTopic.set(row.topic_id,new Map())
+        byTopic.get(row.topic_id).set(row.author_character_id,{
+          id:row.author_character_id, name:row.name, avatar_url:row.avatar_url,
+        })
       }
-
-      setParticipantsIndex(
-        Object.fromEntries(
-          Object.entries(index).map(([id, map]) => [
-            id,
-            [...map.values()]
-          ])
-        )
-      )
+      setParticipantsIndex(Object.fromEntries(
+        [...byTopic].map(([topicId, authors])=>[topicId,[...authors.values()]])
+      ))
     }
 
     const requested = new URLSearchParams(
@@ -1925,4 +1897,5 @@ function relationLabel(type) {
   };
   return map[type] || type;
 }
+
 

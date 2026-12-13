@@ -16,7 +16,8 @@ import { supabase } from '@/lib/supabaseClient'
  * - Nettoie proprement les anciens canaux
  */
 export default function useCharacterSubscriptions(activeCharId, options = {}) {
-  const { onNewMessage, onNewRP } = options
+  const callbacks = useRef(options)
+  useEffect(() => { callbacks.current = options }, [options])
   const channelsRef = useRef([])
 
   // Helpers DB
@@ -33,9 +34,8 @@ export default function useCharacterSubscriptions(activeCharId, options = {}) {
 
   const checkIfRPConcernsChar = async (post, charId) => {
     if (!charId || !post?.topic_id) return false
-    // Selon ton schéma, adapte si nécessaire (topic_id vs post_id)
     const { data } = await supabase
-      .from('rp_participants')
+      .from('v_rp_topic_participants')
       .select('topic_id')
       .eq('topic_id', post.topic_id)
       .eq('character_id', charId)
@@ -60,7 +60,7 @@ export default function useCharacterSubscriptions(activeCharId, options = {}) {
         { event: 'INSERT', schema: 'public', table: 'messages', filter: `sender_character_id=neq.${activeCharId}` },
         async (payload) => {
           const ok = await checkIfMessageConcernsChar(payload.new, activeCharId)
-          if (ok && typeof onNewMessage === 'function') onNewMessage()
+          if (ok) callbacks.current.onNewMessage?.()
         }
       )
       .subscribe()
@@ -73,7 +73,7 @@ export default function useCharacterSubscriptions(activeCharId, options = {}) {
         { event: 'INSERT', schema: 'public', table: 'rp_posts' },
         async (payload) => {
           const ok = await checkIfRPConcernsChar(payload.new, activeCharId)
-          if (ok && typeof onNewRP === 'function') onNewRP()
+          if (ok) callbacks.current.onNewRP?.()
         }
       )
       .subscribe()
@@ -86,5 +86,6 @@ export default function useCharacterSubscriptions(activeCharId, options = {}) {
       }
       channelsRef.current = []
     }
-  }, [activeCharId, onNewMessage, onNewRP])
+  }, [activeCharId])
 }
+

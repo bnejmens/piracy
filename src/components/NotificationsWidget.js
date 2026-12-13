@@ -143,28 +143,9 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
         return
       }
 
-      const since = await getLastSeen(session.user.id)
-      setLastSeenAt(since)
-
-      const [activityR, invitationsR] = await Promise.all([
-        supabase
-          .from('v_activity_stream')
-          .select('item_id', { count: 'exact', head: true })
-          .gt('created_at', since),
-
-        supabase
-          .from('rp_invitations')
-          .select('id', { count: 'exact', head: true })
-          .eq('invited_user_id', session.user.id)
-          .eq('status', 'pending'),
-      ])
-
-      // Un éventuel problème sur un des deux flux
-      // ne doit pas bloquer l'autre.
-      setUnreadCount(
-        (activityR.error ? 0 : activityR.count || 0) +
-        (invitationsR.error ? 0 : invitationsR.count || 0)
-      )
+      const {data,error} = await supabase.rpc('always_notification_count')
+      if (error) throw error
+      setUnreadCount(Number(data || 0))
     } catch (error) {
       console.error('Compteur notifications :', error)
     }
@@ -256,13 +237,19 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
 
   // Vérification périodique des nouveautés
   useEffect(() => {
-    void fetchUnreadCount()
-
-    const id = setInterval(() => {
-      void fetchUnreadCount()
-    }, 45000)
-
-    return () => clearInterval(id)
+    let running = false
+    const refresh = async () => {
+      if (document.hidden || running) return
+      running = true
+      try { await fetchUnreadCount() } finally { running = false }
+    }
+    void refresh()
+    const id = setInterval(refresh,45000)
+    document.addEventListener('visibilitychange',refresh)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange',refresh)
+    }
   }, [fetchUnreadCount])
 
   // Accepter ou refuser une invitation
@@ -672,3 +659,4 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
     </>
   )
 }
+

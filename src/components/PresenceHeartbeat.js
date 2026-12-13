@@ -1,22 +1,24 @@
 'use client'
 
 import { useEffect } from 'react'
-import { usePathname } from 'next/navigation'
 import { supabase } from '@/lib/supabaseClient'
 
 // Active sur toutes les pages : un joueur qui lit un RP reste considéré présent.
 export default function PresenceHeartbeat() {
-  const pathname = usePathname()
+
 
   useEffect(() => {
     let cancelled = false
     let userId = null
     let lastPing = 0
 
-    async function heartbeat(force = false) {
+    async function heartbeat() {
       if (cancelled || document.visibilityState !== 'visible' || !userId) return
       const now = Date.now()
-      if (!force && now - lastPing < 45000) return
+      const key = 'always-presence:'+userId
+      try { lastPing = Math.max(lastPing,Number(localStorage.getItem(key)) || 0) } catch {}
+      if (now >= lastPing && now - lastPing < 45000) return
+      try { localStorage.setItem(key,String(now)) } catch {}
       lastPing = now
       const { error } = await supabase.from('profiles')
         .update({ last_seen_at: new Date(now).toISOString() })
@@ -25,19 +27,21 @@ export default function PresenceHeartbeat() {
     }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      userId = session?.user?.id || null
-      if (userId) void heartbeat(true)
+      const next = session?.user?.id || null
+      if (next !== userId) lastPing = 0
+      userId = next
+      if (userId) setTimeout(()=>void heartbeat(),0)
     })
 
     // getSession complète l'écoute d'authentification en cas de session déjà chargée.
     supabase.auth.getSession().then(({ data }) => {
       if (cancelled) return
       userId = data.session?.user?.id || null
-      if (userId) void heartbeat(true)
+      if (userId) void heartbeat()
     })
 
     const interval = window.setInterval(() => void heartbeat(), 60000)
-    const onVisible = () => { if (document.visibilityState === 'visible') void heartbeat(true) }
+    const onVisible = () => { if (document.visibilityState === 'visible') void heartbeat() }
     document.addEventListener('visibilitychange', onVisible)
 
     return () => {
@@ -47,16 +51,6 @@ export default function PresenceHeartbeat() {
       subscription.unsubscribe()
     }
   }, [])
-
-  // Le changement de route réaffirme la présence, sans multiplier les timers.
-  useEffect(() => {
-    if (document.visibilityState !== 'visible') return
-    supabase.auth.getSession().then(({ data }) => {
-      const id = data.session?.user?.id
-      if (id) void supabase.from('profiles')
-        .update({ last_seen_at: new Date().toISOString() }).eq('user_id', id)
-    })
-  }, [pathname])
 
   return null
 }
