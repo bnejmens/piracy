@@ -10,6 +10,8 @@
   background: var(--paper);
   box-shadow: 0 24px 100px #130d1bb3;
   overflow: hidden;
+}
+.writer, .imageDialog {
   color-scheme: dark;
   --paper: #211a2c;
   --ink: #f4e7d5;
@@ -25,7 +27,7 @@
   --active: #f6d799;
   --error: #ffabb7;
 }
-.writer[data-theme="light"] {
+.writer[data-theme="light"], .imageDialog[data-theme="light"] {
   color-scheme: light;
   --paper: #fff6e9;
   --ink: #352b40;
@@ -111,3 +113,31 @@
   .tools > div:first-child > div { flex-wrap: nowrap; width: max-content; }
   .page { padding: 6px; }
 }
+
+.imageDialog {
+  margin: auto;
+  width: min(94vw, 440px);
+  max-height: 92dvh;
+  overflow: auto;
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  box-shadow: 0 20px 70px #100b1870;
+}
+.imageDialog::backdrop { background: #100b18ad; backdrop-filter: blur(5px); }
+.imageDialog input, .imageDialog button {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  padding: 9px 12px;
+  border-radius: 9px;
+}
+.imageDialog input { width: 100%; }
+.imageDialog input::placeholder { color: var(--muted); }
+.imageDialog button:hover { background: var(--hover); }
+.imageDialog button[aria-pressed=true], .imageDialog button[type=submit] {
+  background: var(--action); color: var(--contrast);
+}
+.imageDialog button:disabled { opacity: .48; }
+.imageDialog :focus-visible { outline: 2px solid var(--rose); }

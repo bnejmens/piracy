@@ -2,6 +2,7 @@
 'use client'
 
 import styles from './writer.module.css'
+import ImageDialog, { imageUrl, renderImage } from './ImageDialog'
 import SoundTrigger from '@/components/audio/SoundTrigger'
 import WritingMusic from './WritingMusic'
 import { countWords, useRpDraft } from './useRpDraft'
@@ -93,7 +94,7 @@ function bbcodeToHtml(src) {
  s = s.replace(/\[center\]\s*(\[vimeo[^\]]*\][\s\S]*?\[\/vimeo\])\s*\[\/center\]/gi,
    (_, inner) => inner.replace(/\[vimeo(\s+[^\]]+)?\]/i, (m, opts='') => `[vimeo align=center${opts||''}]`)
  );
-  s = s.replace(/\[img\](https?:\/\/[^\]]+)\[\/img\]/gi, '<img src="$1" alt="" />')
+  s = s.replace(/\[img(?:\s+([^\]]*))?\](https?:\/\/[^\[\]]+)\[\/img\]/gi, renderImage)
   // 3.c) BBCode YouTube/Vimeo → iframe propre (nocookie pour YouTube)
   s = s.replace(/\[youtube(?:\s+([^\]]+))?\]([\s\S]*?)\[\/youtube\]/gi, (_, opts, raw) => {
     const url = String(raw).trim();
@@ -1314,6 +1315,8 @@ style={{
     color: #e2d3c5;
   }
 
+  .rp-preview ul, .rp-posts .rp-body ul { list-style: disc; padding-left: 1.5em; }
+  .rp-preview ol, .rp-posts .rp-body ol { list-style: decimal; padding-left: 1.5em; }
   .rp-preview img,
   .rp-preview iframe {
     max-width: 100%;
@@ -1366,6 +1369,21 @@ function SceneWriter({ draftKey, accountId, activeTopic, dialogueColor, publishP
   const textareaRef = useRef(null)
   const writerRef = useRef(null)
   const previewRef = useRef(null)
+  const [imageTarget, setImageTarget] = useState(null)
+  function openImage() {
+    const { selectionStart: start, selectionEnd: end } = textareaRef.current
+    const url = imageUrl(raw.slice(start, end))
+    setImageTarget({ url, start: url ? start : end, end })
+  }
+
+  function insertImage(code) {
+    const { start, end } = imageTarget
+    setRaw(raw.slice(0, start) + code + raw.slice(end))
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus()
+      textareaRef.current?.setSelectionRange(start + code.length, start + code.length)
+    })
+  }
   const position = useRef(null)
 
   function resize(open) {
@@ -1413,6 +1431,20 @@ function SceneWriter({ draftKey, accountId, activeTopic, dialogueColor, publishP
   }
 
 
+  function insertList(tag) {
+    const ta = textareaRef.current
+    const selected = raw.slice(ta.selectionStart, ta.selectionEnd)
+    const items = (selected || '…').split('\n').map(line => '[li]' + line + '[/li]').join('')
+    const code = '[' + tag + ']' + items + '[/' + tag + ']'
+    const start = ta.selectionStart
+    setRaw(raw.slice(0, start) + code + raw.slice(ta.selectionEnd))
+    requestAnimationFrame(() => {
+      ta.focus()
+      const pos = start + (selected ? code.length : code.indexOf('…'))
+      ta.setSelectionRange(pos, pos + (selected ? 0 : 1))
+    })
+  }
+
   const editor = (
     <div className={expanded ? styles.sheet : 'min-h-0 overflow-y-auto p-3 sm:p-4'}>
       <div inert={publishing ? true : undefined} className={expanded ? styles.work : 'min-w-0 space-y-3'}>
@@ -1428,8 +1460,8 @@ function SceneWriter({ draftKey, accountId, activeTopic, dialogueColor, publishP
       onStrike={() => insertAroundSelection('[s]','[/s]')}
       onQuote={() => insertAroundSelection('[quote]','[/quote]')}
       onCode={() => insertAroundSelection('[code]','[/code]')}
-      onUL={() => insertAroundSelection('[ul]','[/ul]','[li]…[/li]')}
-      onOL={() => insertAroundSelection('[ol]','[/ol]','[li]…[/li]')}
+      onUL={() => insertList('ul')}
+      onOL={() => insertList('ol')}
       onCenter={() => insertAroundSelection('[center]','[/center]')}
       onLeft={() => insertAroundSelection('[left]','[/left]')}
       onRight={() => insertAroundSelection('[right]','[/right]')}
@@ -1437,7 +1469,7 @@ function SceneWriter({ draftKey, accountId, activeTopic, dialogueColor, publishP
       onHR={() => insertAroundSelection('[hr]','')}
       onSize={() => insertAroundSelection('[size=18]','[/size]')}
       onLink={() => insertAroundSelection('[url=https://]','[/url]','lien')}
-      onImage={() => insertAroundSelection('[img]https://…[/img]','')}
+      onImage={openImage}
       onPickColor={() => setShowPalette(v => !v)}
 onYouTube={() => {
     const url = prompt('URL YouTube (watch / youtu.be / embed) ?')?.trim()
@@ -1562,6 +1594,8 @@ onVimeo={() => {
         </div>
       </dialog>
     ) : editor}
+    {imageTarget && <ImageDialog initialUrl={imageTarget.url} theme={expanded ? theme : 'dark'}
+      onInsert={insertImage} onClose={() => setImageTarget(null)} />}
     <dialog ref={previewRef} onClose={() => setPreview(null)} aria-label="Prévisualisation"
       className="m-auto max-h-[90dvh] w-[94vw] max-w-3xl overflow-auto rounded-2xl border border-amber-200/20 bg-[#1c1427] text-[#f4e7d2] shadow-2xl backdrop:bg-black/70">
       <div className="sticky top-0 flex items-center justify-between bg-[#302537] px-5 py-4">
@@ -1724,7 +1758,7 @@ function EditorToolbar({
   onNpcDialogue,
 }) {
   const Btn = ({ children, onClick, title }) => (
-    <button type="button" title={title} onClick={onClick}
+    <button type="button" title={title} aria-label={title} onClick={onClick}
       className="rounded-md bg-white/10 border border-white/15 text-white text-xs px-2 py-1 hover:bg-white/15">
       {children}
     </button>
@@ -1732,28 +1766,28 @@ function EditorToolbar({
   const Sep = () => <span className="inline-block w-px h-4 bg-white/20 mx-1" />
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Btn onClick={onBold}>B</Btn>
-      <Btn onClick={onItalic}><i>I</i></Btn>
-      <Btn onClick={onUnderline}><u>U</u></Btn>
-      <Btn onClick={onStrike}><s>S</s></Btn>
+      <Btn onClick={onBold} title="Gras">B</Btn>
+      <Btn onClick={onItalic} title="Italique"><i>I</i></Btn>
+      <Btn onClick={onUnderline} title="Souligner"><u>U</u></Btn>
+      <Btn onClick={onStrike} title="Barrer"><s>S</s></Btn>
       <Sep/>
-      <Btn onClick={onQuote}>Quote</Btn>
-      <Btn onClick={onCode}>Code</Btn>
+      <Btn onClick={onQuote} title="Insérer une citation">Quote</Btn>
+      <Btn onClick={onCode} title="Afficher du code">Code</Btn>
       <Sep/>
-      <Btn onClick={onUL}>UL</Btn>
-      <Btn onClick={onOL}>OL</Btn>
+      <Btn onClick={onUL} title="Liste à puces (non numérotée)">UL</Btn>
+      <Btn onClick={onOL} title="Liste numérotée">OL</Btn>
       <Sep/>
-      <Btn onClick={onCenter}>Ctr</Btn>
-      <Btn onClick={onRight}>→</Btn>
-      <Btn onClick={onH2}>H2</Btn>
-      <Btn onClick={onHR}>HR</Btn>
+      <Btn onClick={onCenter} title="Centrer le texte">Ctr</Btn>
+      <Btn onClick={onRight} title="Aligner à droite">→</Btn>
+      <Btn onClick={onH2} title="Insérer un titre de niveau 2">H2</Btn>
+      <Btn onClick={onHR} title="Insérer une ligne de séparation">HR</Btn>
       <Sep/>
-      <Btn onClick={onSize}>Size</Btn>
-      <Btn onClick={onLink}>Lien</Btn>
-      <Btn onClick={onImage}>Img</Btn>
+      <Btn onClick={onSize} title="Taille du texte">Size</Btn>
+      <Btn onClick={onLink} title="Insérer un lien">Lien</Btn>
+      <Btn onClick={onImage} title="Insérer une image et choisir ses dimensions et sa forme">Img</Btn>
       <Btn onClick={onYouTube} title="Insérer une vidéo YouTube">YT</Btn>
-      <Btn onClick={onPickColor}>Couleur</Btn>
-<Btn onClick={onLeft}>←</Btn>
+      <Btn onClick={onPickColor} title="Choisir la couleur du texte">Couleur</Btn>
+<Btn onClick={onLeft} title="Aligner à gauche">←</Btn>
       <Btn onClick={onVimeo} title="Insérer une vidéo Vimeo">Vimeo</Btn>
       {dialogueColor && (
         <Btn onClick={onDialogue} title={`Dialogue du personnage (${dialogueColor})`}>
