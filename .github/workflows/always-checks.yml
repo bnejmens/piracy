@@ -1,7 +1,7 @@
 name: Always regression checks
 on:
   push:
-    branches: [main]
+    branches: [main, 'quality/**']
   pull_request:
     branches: [main]
 permissions:
@@ -26,6 +26,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: Mount isolated RP fixture for Chromium
+        run: mkdir -p src/app/test-comfort && cp scripts/comfort-fixture.jsx src/app/test-comfort/page.js
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:media
@@ -35,3 +37,4 @@ jobs:
           trap 'cat /tmp/always-server.log; kill $! || true' EXIT
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3417/ >/dev/null
           npm run test:smoke
+          node scripts/comfort-browser.cjs

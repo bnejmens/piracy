@@ -145,3 +145,26 @@
 .readerPalette .themes button { color: var(--label); }
 .readerPalette .themes button[aria-pressed=true] { color: var(--contrast); }
 .readerPalette .themes button:not([aria-pressed=true]):hover { background: var(--hover); }
+
+
+.writer[data-keyboard] {inset:var(--visible-top) 0 auto; margin:0 auto; height:var(--visible-height); max-height:var(--visible-height); width:100vw; border-radius:0}
+.writer[data-keyboard] .bar h2 {display:none}
+.writer[data-keyboard] .bar,.writer[data-keyboard] .footer {padding:3px 6px;gap:3px}
+.writer[data-keyboard] .page {padding:4px; min-height:48px}
+.writer[data-keyboard] .tools {max-height:52px}
+.writer[data-keyboard] .tools > div:first-child > div {flex-wrap:nowrap;width:max-content}
+.writer[data-keyboard] .sheet {overflow:auto}
+.writer[data-keyboard] .work {padding-bottom:0;min-height:110px}
+.tools[hidden] {display:none}
+.writer button:focus-visible, .writer textarea:focus-visible {outline:2px solid var(--rose);outline-offset:-2px}
+@media (pointer:coarse) {
+ .controls button,.tools button,.footer button {min-height:36px;min-width:34px}
+ .footer {padding-bottom:max(6px,env(safe-area-inset-bottom))}
+}
+@media(max-width:680px) {
+ .controls {flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:100%;min-width:0}
+ .controls > * {flex-shrink:0; white-space:nowrap}
+ .tools > div:first-child > div {flex-wrap:nowrap;width:max-content}
+ .bar {padding-top:max(6px,env(safe-area-inset-top))}
+ .footer {max-height:28dvh;overflow:auto}
+}

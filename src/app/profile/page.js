@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useRef } from "react";
+import { keep, recall, scopedKey } from '@/lib/comfort.mjs'
 import SiteTopbar from "@/components/SiteTopbar";
 import { imageAccept, storePortrait } from "@/lib/media.mjs"
 import { optimizeAvatar } from "@/lib/optimizeAvatar";
@@ -31,6 +32,26 @@ export default function ProfilePage() {
   useEffect(() => { activeCharRef.current = charId; }, [charId]);
 
   const [form, setForm] = useState(baseForm());
+  const [baseline,setBaseline] = useState(null)
+  const [localError,setLocalError] = useState(false)
+  const profileKey = scopedKey('profile',me?.id,charId)
+  const dirty = Boolean(profileKey && baseline?.key===profileKey &&
+    Object.keys(baseline.fields).some(field=>JSON.stringify(form[field])!==JSON.stringify(baseline.fields[field])))
+  useEffect(()=>{
+    if (!profileKey || baseline?.key!==profileKey) return
+    const changes = {}
+    for (const field of Object.keys(baseline.fields)) {
+      if (JSON.stringify(form[field])!==JSON.stringify(baseline.fields[field])) changes[field]=form[field]
+    }
+    setLocalError(!keep(profileKey,dirty ? changes : null,true))
+    if (!dirty) return
+    const warn = event=>{event.preventDefault();event.returnValue=''}
+    window.addEventListener('beforeunload',warn)
+    return ()=>window.removeEventListener('beforeunload',warn)
+  },[baseline,form,profileKey,dirty])
+  function markSaved(field,value) {
+    setBaseline(old=>old?.key===profileKey ? {...old,fields:{...old.fields,[field]:value}} : old)
+  }
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -116,7 +137,7 @@ setAllChars(all || []);
         .eq("id", charId)
         .maybeSingle();
       if (c && !cancelled) {
-        setForm({
+        const fields = {
           user_id: c.user_id || "",
           name: c.name || "",
           orientation: c.orientation || "",
@@ -132,7 +153,19 @@ setAllChars(all || []);
           wand_image_url: c.wand_image_url || "",
           dialogue_color: c.dialogue_color,
           rp_search: c.rp_search ?? "",
-        });
+        };
+        const key = scopedKey('profile',c.user_id,charId)
+        const pending = recall(key,true)
+        const next = {...fields}
+        if (pending && typeof pending==='object') {
+          for (const field of Object.keys(fields)) {
+            if (field!=='user_id' && Object.hasOwn(pending,field)) next[field]=pending[field]
+          }
+        }
+        setBaseline({key,fields})
+        setForm(next)
+        setSavedMsg('')
+
   
       }
       const { data: rels } = await supabase
@@ -160,6 +193,7 @@ setAllChars(all || []);
     setMyChars(list => list.map(c => c.id === data.id ? { ...c, [field]: url } : c));
     if (activeCharRef.current === data.id) {
       onChange(field, url);
+      markSaved(field,url);
 
       setSavedMsg('Image enregistrée ✔');
     }
@@ -185,6 +219,7 @@ setAllChars(all || []);
       return;
     }
     setMyChars(list => list.map(c => c.id === charId ? { ...c, companion_name: name || null } : c));
+    markSaved('companion_name',form.companion_name);
     setSavedMsg('Nom du compagnon enregistré ✔');
   };
 
@@ -198,6 +233,7 @@ setAllChars(all || []);
       .eq('id', charId).eq('user_id', me.id);
     if (error) { setSavedMsg(error.message || 'Erreur description du compagnon'); return; }
     setMyChars(list => list.map(c => c.id === charId ? { ...c, companion_description: description || null } : c));
+    markSaved('companion_description',form.companion_description);
     setSavedMsg('Description du compagnon enregistrée ✔');
   };
 
@@ -239,11 +275,12 @@ setAllChars(all || []);
      setDeleting(false);
      return;
    }
+   keep(profileKey,null,true);
    window.location.reload();
  };
 
  const onSave = async () => {
-  if (!charId) return
+  if (!charId || saving || baseline?.key!==profileKey) return
   setSaving(true)
   setSavedMsg('')
 
@@ -335,6 +372,7 @@ for (const [field, label] of [
 
 // Rien à sauver ?
 if (Object.keys(payload).length === 0) {
+  setBaseline(old=>old?.key===profileKey ? {key:profileKey,fields:form} : old)
   // option: petit feedback
   // alert('Aucune modification détectée.');
   setSaving(false);
@@ -348,6 +386,7 @@ if (Object.keys(payload).length === 0) {
     .eq('user_id', me.id) // ← important pour matcher la policy RLS
 
   if (!error) {
+    setBaseline(old=>old?.key===profileKey ? {key:profileKey,fields:form} : old)
     // miroir local
     setMyChars(list => list.map(c => (c.id === charId ? { ...c, ...payload } : c)))
     setSavedMsg('Enregistré ✔')
@@ -411,8 +450,16 @@ const canEdit = !!me?.id && ownsCurrentChar
         <SiteTopbar title="Mon profil" />
       </div>
 
+      {dirty && <div className="sticky top-2 z-20 mx-auto mb-4 flex max-w-3xl flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/30 bg-[#21182c] px-4 py-2 text-sm text-amber-100 shadow-lg">
+        <span role="status">{localError?'Modifications non enregistrées · copie tes textes avant de quitter.':'Modifications non enregistrées · brouillon dans cet onglet'}</span>
+        <div className="flex items-center gap-2">
+          <button type="button" disabled={saving} className="px-2 py-2" onClick={()=>{if(window.confirm('Abandonner les modifications non enregistrées ?')) setForm(baseline.fields)}}>Annuler</button>
+          <button type="button" disabled={saving || deleting || !canEdit} className="rounded-lg bg-amber-200 px-3 py-2 font-medium text-slate-950" onClick={onSave}>{saving?'Enregistrement…':'Enregistrer'}</button>
+        </div>
+      </div>}
+      {charId && baseline?.key!==profileKey && <p role="status" className="text-center">Chargement de la fiche…</p>}
       {/* GRID: [Avatar] | [Identité large] | [Traits+Relations] */}
-      <div className="max-w-7xl mx-auto grid grid-cols-12 gap-5 items-start">
+      <div inert={!!charId && baseline?.key!==profileKey ? true : undefined} hidden={!!charId && baseline?.key!==profileKey} className="max-w-7xl mx-auto grid grid-cols-12 gap-5 items-start">
         {/* Avatar du personnage actif : changement uniquement dans la topbar */}
         <aside className="col-span-12 min-w-0 lg:col-span-2">
           <div className="flex min-w-0 flex-col items-center gap-4 lg:sticky lg:top-4">

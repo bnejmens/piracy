@@ -4,6 +4,7 @@
 import { activeCharacter as resolveActive } from '@/lib/characters.mjs'
 
 import { useCallback, useLayoutEffect, useEffect, useMemo, useState, useRef } from 'react'
+import { scopedKey, keep, recall } from '@/lib/comfort.mjs'
 import { messageSides } from '@/lib/messageSides.mjs'
 import useChatSync from '@/hooks/useChatSync'
 import { PAGE, messageQuery, mergeMessages } from '@/lib/chatWindow.mjs'
@@ -101,14 +102,24 @@ export default function MessagesPage() {
   const syncedThrough = useRef(null)
   const seen = useRef('')
   const drafts = useRef(new Map())
-  const draftKey = screen==='chat' && activeConv ? activeConv.id+':'+currentSpeakerId : null
+  const draftKey = screen==='chat' ? scopedKey('message',session?.user?.id,currentSpeakerId,activeConv?.id) : null
   useLayoutEffect(() => {
-    setInput(drafts.current.get(draftKey) || '')
+    const saved=drafts.current.get(draftKey) ?? recall(draftKey,true)
+    setInput(typeof saved==='string'?saved:'')
     setEditing(null)
   }, [draftKey])
+  useLayoutEffect(()=>{
+    const field=inputRef.current
+    if (!field) return
+    field.style.height='auto'
+    field.style.height=Math.min(112,field.scrollHeight+2)+'px'
+  },[input,screen])
   const previousDraft = useRef(null)
   useLayoutEffect(() => {
-    if (draftKey && previousDraft.current === draftKey) drafts.current.set(draftKey,input)
+    if (draftKey && previousDraft.current === draftKey) {
+      drafts.current.set(draftKey,input)
+      keep(draftKey,input,true)
+    }
     previousDraft.current = draftKey
   }, [input,draftKey])
   const nearBottom = useCallback(() => {
@@ -407,7 +418,10 @@ export default function MessagesPage() {
         .single()
       if (error) throw error
 
-      if (drafts.current.get(draftKey) === input) drafts.current.delete(draftKey)
+      if (drafts.current.get(draftKey) === input) {
+        drafts.current.delete(draftKey)
+        keep(draftKey,null,true)
+      }
       if (openId.current === activeConv.id && speakerRef.current === currentSpeakerId) {
         setInput(value=>value===input ? '' : value)
         merge([data],true)
@@ -828,12 +842,12 @@ const createConversation = async () => {
         {screen==='chat' && (away || newBelow) && <button onClick={jumpDown} className="shrink-0 bg-sky-900 py-2 text-sm text-white">{newBelow ? 'Nouveaux messages ↓' : 'Dernier message ↓'}</button>}
         {screen === 'chat' && <div className="shrink-0 border-t border-white/10 bg-slate-900/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-3">
           <form onSubmit={e => { e.preventDefault(); sendMessage() }} className="flex items-end gap-2">
-            <textarea ref={inputRef} rows={1} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendMessage() } }} placeholder="Écrire un message…" className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-white/15 bg-white/10 px-3 py-3 text-sm outline-none placeholder:text-white/40" />
+            <textarea ref={inputRef} rows={1} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey || !window.matchMedia('(pointer:coarse)').matches)) { e.preventDefault(); sendMessage() } }} aria-label="Écrire un message" placeholder="Écrire un message…" className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-white/15 bg-white/10 px-3 py-3 text-sm outline-none placeholder:text-white/40" />
             <button type="button" onClick={() => { setKeyboardOpen(v => !v); setEmojiOpen(false) }} aria-label="Afficher ou masquer le clavier visuel" className="rounded-xl border border-white/15 px-3 py-3 text-sm hover:bg-white/10">⌨</button>
             <button type="button" onClick={() => { inputRef.current?.blur(); setEmojiOpen(open => !open); setKeyboardOpen(false) }}
               aria-label="Émojis" aria-expanded={emojiOpen} aria-controls="message-emojis"
               className="rounded-xl border border-white/15 px-2.5 py-3 text-sm hover:bg-white/10">☺</button>
-            <button type="submit" disabled={sending || !loaded.current || !input.trim()} className="rounded-xl bg-amber-300 px-3 py-3 text-sm font-semibold text-slate-950 disabled:opacity-40">➤</button>
+            <button type="submit" aria-label="Envoyer le message" disabled={sending || !loaded.current || !input.trim()} className="rounded-xl bg-amber-300 px-3 py-3 text-sm font-semibold text-slate-950 disabled:opacity-40">➤</button>
           </form>
           {emojiOpen && (
             <div id="message-emojis" aria-label="Banque d’émojis" className="mt-2 min-w-0 rounded-xl border border-white/10 bg-slate-800">

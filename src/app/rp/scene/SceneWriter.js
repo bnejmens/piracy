@@ -1,6 +1,7 @@
 'use client'
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { keep, recall } from '@/lib/comfort.mjs'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import styles from './writer.module.css'
 import ImageDialog from './ImageDialog'
 import { imageUrl } from './imageMarkup.mjs'
@@ -17,7 +18,28 @@ export default function SceneWriter({ draftKey, theme, themeControls, activeTopi
   const raw = draft.value
   const words = useMemo(() => countWords(raw), [raw])
   const [expanded, setExpanded] = useState(false)
-  const [size, setSize] = useState(19)
+  const sizeKey = 'always:writer-size:'+draftKey.split(':')[3]
+  const [size, updateSize] = useState(()=>{
+    const saved=recall(sizeKey)
+    return Number.isInteger(saved) && saved>=15 && saved<=29 ? saved : 19
+  })
+  const setSize = value => { updateSize(value); keep(sizeKey,value) }
+  const lock=useRef(false)
+  const [notice,setNotice]=useState('')
+  const [quiet,setQuiet]=useState(false)
+  useEffect(()=>{
+    if (!draft.error || !raw) return
+    const warn = event=>{event.preventDefault();event.returnValue=''}
+    window.addEventListener('beforeunload',warn)
+    return ()=>window.removeEventListener('beforeunload',warn)
+  },[draft.error,raw])
+  function download() {
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([raw],{type:'text/plain;charset=utf-8'}))
+    link.download='Always-brouillon-'+new Date().toISOString().slice(0,10)+'.txt'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  }
   const [music, setMusic] = useState(false)
   const [musicLoaded, setMusicLoaded] = useState(false)
   const [showPalette, setShowPalette] = useState(false)
@@ -27,6 +49,21 @@ export default function SceneWriter({ draftKey, theme, themeControls, activeTopi
   const writerRef = useRef(null)
   const previewRef = useRef(null)
   const [imageTarget, setImageTarget] = useState(null)
+  useLayoutEffect(()=>{
+    const vv=window.visualViewport
+    const modal=writerRef.current
+    if (!vv || !expanded || !modal) return
+    const sync=()=>{
+      modal.style.setProperty('--visible-height',vv.height+'px')
+      modal.style.setProperty('--visible-top',vv.offsetTop+'px')
+      modal.toggleAttribute('data-keyboard',vv.height<window.innerHeight-110 && vv.scale===1)
+    }
+    sync()
+    vv.addEventListener('resize',sync)
+    vv.addEventListener('scroll',sync)
+    return ()=>{vv.removeEventListener('resize',sync);vv.removeEventListener('scroll',sync)}
+  },[expanded])
+
   function openImage() {
     const { selectionStart: start, selectionEnd: end } = textareaRef.current
     const url = imageUrl(raw.slice(start, end))
@@ -70,14 +107,20 @@ export default function SceneWriter({ draftKey, theme, themeControls, activeTopi
   }
 
   async function submit() {
-    if (publishing || !raw.trim()) return
+    if (lock.current || publishing || !raw.trim()) return
+    if (!navigator.onLine) {setNotice('Hors connexion. Ton texte reste dans l’éditeur.');return}
+    if (draft.error && !window.confirm('Le brouillon local est en conflit ou indisponible. Envoyer le texte affiché ?')) return
+    lock.current=true
+    setNotice('')
     setPublishing(true)
     try {
       if (await onSubmitPost(raw)) {
         setRaw('')
         if (!editing && expanded && writerRef.current) resize(false)
       }
-    } finally { setPublishing(false) }
+    } catch {
+      setNotice('Envoi non confirmé. Vérifie la scène avant de réessayer.')
+    } finally { lock.current=false; setPublishing(false) }
   }
 
   const insertAroundSelection = (before, after, payload='', selectPlaceholder=false) => {
@@ -112,7 +155,7 @@ export default function SceneWriter({ draftKey, theme, themeControls, activeTopi
   const editor = (
     <div className={expanded ? styles.sheet : 'min-h-0 overflow-y-auto p-3 sm:p-4'}>
       <div inert={publishing ? true : undefined} className={expanded ? styles.work : 'min-w-0 space-y-3'}>
-        <div className={expanded ? styles.tools : 'relative z-20 rounded-lg border border-white/10 bg-white/10 backdrop-blur-md'}>
+        <div hidden={expanded && quiet} className={expanded ? styles.tools : 'relative z-20 rounded-lg border border-white/10 bg-white/10 backdrop-blur-md'}>
           <div className="p-2">
     <EditorToolbar
       dialogueColor={dialogueColor}
@@ -189,11 +232,20 @@ onVimeo={() => {
   )}
         </div>
         <textarea ref={textareaRef} rows={8} disabled={publishing} value={raw} lang="fr" aria-label="Texte du post"
-          onChange={event => setRaw(event.target.value)} placeholder="Écris ton post en BBCode…"
+          onKeyDown={e=>{
+            if ((e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing && !e.altKey) {
+              const tag={b:'b',i:'i',u:'u'}[e.key.toLowerCase()]
+              if (tag) {e.preventDefault();insertAroundSelection('['+tag+']','[/'+tag+']')}
+              if (e.key.toLowerCase()==='s') {e.preventDefault();if(raw.trim()) download()}
+            }
+          }}
+          onChange={event => {setNotice('');setRaw(event.target.value)}} placeholder="Écris ton post en BBCode…"
           style={expanded ? { fontSize: size } : undefined}
           className={expanded ? styles.page : 'w-full lg:min-h-[120px] rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-white placeholder-white/60 outline-none focus:ring-2 focus:ring-amber-300/60'} />
       </div>
       <footer className={expanded ? styles.footer : 'mt-3 flex flex-wrap items-center gap-2'}>
+        <button type="button" disabled={!raw.trim() || publishing} onClick={download} className="px-2 py-1 text-xs underline underline-offset-4" title="Télécharger le brouillon en texte avec ses balises">Copie .txt</button>
+        {notice && <span role="alert" className="text-xs">{notice}</span>}
         <span className="text-sm tabular-nums">{words} mot{words > 1 ? 's' : ''}</span>
         <span data-error={!!draft.error} className={draft.error ? 'text-xs font-medium text-red-500' : 'text-xs opacity-75'} role="status">{draft.error || draft.status}</span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -230,6 +282,7 @@ onVimeo={() => {
           <h2 id="writer-title">{editing && 'Modification · '}{activeTopic.title}</h2>
           <div className={styles.controls}>
             {themeControls}
+            <button type="button" aria-pressed={quiet} onClick={()=>setQuiet(!quiet)} title="Afficher ou masquer la mise en forme">{quiet?'Outils':'Masquer les outils'}</button>
             <button type="button" aria-label="Réduire le texte" disabled={size <= 15} onClick={() => setSize(size - 2)}>A−</button>
             <button type="button" aria-label="Agrandir le texte" disabled={size >= 29} onClick={() => setSize(size + 2)}>A+</button>
             <button type="button" aria-expanded={music} onClick={() => { setMusicLoaded(true); setMusic(!music) }}>♫ Playlists</button>

@@ -1,10 +1,29 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { currentPassage, keep, recall, readerOptions } from '@/lib/comfort.mjs'
 import SoundTrigger from './audio/SoundTrigger'
 import styles from './RpPostReader.module.css'
 
-export default function RpPostReader({ theme, themeControls, palette, title, initialPosts, startPostId, hasPrevious, hasNext, loadPosts, renderByline, textSize, onTextSizeChange, onClose }) {
+export default function RpPostReader({ theme, themeControls, palette, title, initialPosts, startPostId, hasPrevious, hasNext, loadPosts, renderByline, accountId, markerKey, initialFraction = 0, onClose }) {
+  const prefKey = 'always:reader-options:'+accountId
+  const [prefs,setPrefs] = useState(()=>readerOptions(recall(prefKey)))
+  const [settings,setSettings] = useState(false)
+  const textSize = prefs.size
+  const layoutAnchor = useRef(null)
+  const remember = useCallback(() => {
+    const root = scrollRef.current
+    if (!root || !root.clientHeight) return
+    const passage = currentPassage(root)
+    if (passage) keep(markerKey,passage)
+  },[markerKey])
+  const change = patch => {
+    layoutAnchor.current = currentPassage(scrollRef.current)
+    const next = readerOptions({...prefs,...patch})
+    setPrefs(next)
+    keep(prefKey,next)
+  }
+  const onTextSizeChange = size => change({size})
   const dialogRef = useRef(null)
   const closeRef = useRef(null)
   const scrollRef = useRef(null)
@@ -89,11 +108,36 @@ export default function RpPostReader({ theme, themeControls, palette, title, ini
     closeRef.current?.focus({ preventScroll: true })
     const start = startRef.current
     const scroll = scrollRef.current
-    if (start) scroll.scrollTop = start.offsetTop - parseFloat(getComputedStyle(scroll).paddingTop)
-  }, [startPostId])
+    if (start) scroll.scrollTop = start.offsetTop + (initialFraction ? start.offsetHeight*initialFraction - 20 : -parseFloat(getComputedStyle(scroll).paddingTop))
+  }, [startPostId,initialFraction])
+
+  useLayoutEffect(()=>{
+    const anchor = layoutAnchor.current
+    layoutAnchor.current = null
+    if (!anchor) return
+    const root = scrollRef.current
+    const item = [...root.querySelectorAll('article[data-passage]')].find(el=>el.dataset.passage===anchor.id)
+    if (item) root.scrollTop = item.offsetTop + item.offsetHeight*anchor.fraction - 20
+  },[prefs,settings])
+
+  useEffect(()=>{
+    const root = scrollRef.current
+    let timer
+    function schedule(){
+      clearTimeout(timer)
+      timer=setTimeout(remember,180)
+    }
+    root.addEventListener('scroll',schedule,{passive:true})
+    window.addEventListener('pagehide',remember)
+    return ()=>{
+      clearTimeout(timer)
+      root.removeEventListener('scroll',schedule)
+      window.removeEventListener('pagehide',remember)
+    }
+  },[remember])
 
   return (
-    <dialog ref={dialogRef} aria-labelledby="rp-reader-title" onClose={onClose} data-theme={theme} className={[styles.reader, palette].join(' ')}>
+    <dialog onCancel={event=>{if(settings){event.preventDefault();setSettings(false)}else remember()}} ref={dialogRef} aria-labelledby="rp-reader-title" onClose={onClose} data-theme={theme} className={[styles.reader, palette].join(' ')}>
       <div className={styles.toolbar}>
         <div className={styles.toolbarInner}>
           <h2 id="rp-reader-title" className={styles.title}>{title || 'Lecture du RP'}</h2>
@@ -103,15 +147,25 @@ export default function RpPostReader({ theme, themeControls, palette, title, ini
               disabled={textSize <= 17} onClick={() => onTextSizeChange(textSize - 2)}>A−</button>
             <button type="button" aria-label="Agrandir le texte" title="Agrandir le texte"
               disabled={textSize >= 27} onClick={() => onTextSizeChange(textSize + 2)}>A+</button>
+            <button type="button" aria-label="Réglages de lecture" title="Interligne et largeur" aria-expanded={settings} onClick={()=>{layoutAnchor.current=currentPassage(scrollRef.current);setSettings(!settings)}}>Aa</button>
             <span className={styles.ambience}><SoundTrigger /></span>
-            <button ref={closeRef} type="button" onClick={() => dialogRef.current.close()}>Fermer</button>
+            <button ref={closeRef} type="button" onClick={() => {remember();dialogRef.current.close()}}>Fermer</button>
           </div>
         </div>
       </div>
-      <div ref={scrollRef} className={styles.scroll} style={{ '--reader-text-size': `${textSize}px` }}>
+      {settings && <div className={styles.settings}>
+        <label>Interligne <select value={prefs.spacing} onChange={e=>change({spacing:Number(e.target.value)})}>
+          <option value="1.55">Serré</option><option value="1.85">Normal</option><option value="2.15">Aéré</option>
+        </select></label>
+        <label>Largeur <select value={prefs.width} onChange={e=>change({width:Number(e.target.value)})}>
+          <option value="43">Étroite</option><option value="55">Normale</option><option value="68">Large</option>
+        </select></label>
+        <button type="button" onClick={()=>change(readerOptions())}>Réinitialiser</button>
+      </div>}
+      <div ref={scrollRef} tabIndex={0} aria-label="Réponses de la scène"  className={styles.scroll} style={{ '--page-width': prefs.width+'rem', '--line-spacing':prefs.spacing, '--reader-text-size': `${textSize}px` }}>
         {pageControl('previous', previousRef)}
         {posts.map(post => (
-          <article key={post.id} ref={post.id === startPostId ? startRef : undefined} className={styles.page}>
+          <article data-passage={post.id} key={post.id} ref={post.id === startPostId ? startRef : undefined} className={styles.page}>
             <div className={styles.byline}>{renderByline(post)}</div>
             <div className={styles.content} dangerouslySetInnerHTML={{ __html: post.html }} />
           </article>

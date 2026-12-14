@@ -86,7 +86,7 @@
 }
 
 .page {
-  width: min(100%, 55rem);
+  width: min(100%, var(--page-width,55rem));
   margin-inline: auto;
   padding: clamp(1rem, 5vw, 3.75rem);
   background: var(--paper);
@@ -125,7 +125,7 @@
   color: var(--ink);
   font-family: Georgia, 'Times New Roman', serif;
   font-size: var(--reader-text-size);
-  line-height: 1.85;
+  line-height: var(--line-spacing,1.85);
   overflow-wrap: anywhere;
 }
 
@@ -152,4 +152,16 @@
   .controls { width: 100%; justify-content: space-between; gap: 2px; }
   .controls > button, .ambience button { min-width: 34px; min-height: 36px; padding-inline: 5px; }
   .toolbar { padding: 6px 8px; }
+}
+
+
+.settings {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;padding:6px 10px;color:var(--label);background:var(--paper);font-size:14px;border-bottom:1px solid var(--edge)}
+.settings select,.settings button {background:var(--panel);color:var(--ink);border:1px solid var(--edge);padding:6px;border-radius:8px}
+.settings button {color:var(--action)}
+@media(max-width:480px) {
+  .page {padding:14px}
+  .scroll {padding-inline:6px}
+  .controls {gap:3px; justify-content:center}
+  .controls > button,.ambience button {min-width:36px;min-height:40px}
+  .settings {font-size:12px;gap:5px}
 }

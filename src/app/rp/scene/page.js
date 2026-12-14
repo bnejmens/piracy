@@ -7,6 +7,7 @@ import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react
 import styles from './writer.module.css'
 import { useRouter } from 'next/navigation'
 import { formatPost, sanitizePost } from './postContent'
+import { keep, recall, scopedKey } from '@/lib/comfort.mjs'
 import SceneWriter from './SceneWriter'
 import PostHeader from './PostHeader'
 import ProfileModal from './ProfileModal'
@@ -77,7 +78,40 @@ export default function RPPage() {
   }, [postPage])
 
   const [reader, setReader] = useState(null)
-  const [readerTextSize, setReaderTextSize] = useState(19)
+  const markerKey = scopedKey('passage',session?.user?.id,postAsCharId,activeTopic?.id)
+  const [savedPlace,setSavedPlace] = useState(null)
+  const [resuming,setResuming] = useState(false)
+  const resumeToken = useRef(0)
+  useEffect(()=>{
+    resumeToken.current++
+    setResuming(false)
+    setSavedPlace({key:markerKey,value:recall(markerKey)})
+    setReader(null)
+  },[markerKey])
+  async function resumeReading(event) {
+    const place = savedPlace?.value
+    if (!place?.id || !markerKey || resuming) return
+    const token=++resumeToken.current
+    readerTrigger.current=event.currentTarget
+    setResuming(true)
+    try {
+      const {data,error}=await supabase.from('rp_posts').select(POST_COLUMNS)
+        .eq('topic_id',activeTopic.id).eq('id',place.id).maybeSingle()
+      if (token!==resumeToken.current) return
+      if (error) throw error
+      if (!data) {
+        keep(markerKey,null)
+        setSavedPlace(null)
+        alert('Cette réponse n’est plus disponible.')
+        return
+      }
+      const [before,after]=await Promise.all(['previous','next'].map(dir=>loadReaderPosts(activeTopic.id,dir,data)))
+      if (token!==resumeToken.current) return
+      setReader({topicId:activeTopic.id,postId:data.id,posts:[...before.posts,prepareReaderPost(data),...after.posts],
+        fraction:place.fraction,hasPrevious:before.hasMore,hasNext:after.hasMore})
+    } catch { if(token===resumeToken.current) alert('Lecture indisponible. Ton repère est conservé.') }
+    finally { if(token===resumeToken.current) setResuming(false) }
+  }
   const readerTrigger = useRef(null)
 
   function prepareReaderPost(post) {
@@ -88,6 +122,8 @@ export default function RPPage() {
   }
 
   function openPostReader(event, postId) {
+    resumeToken.current++
+    setResuming(false)
     readerTrigger.current = event.currentTarget.closest('article')?.querySelector('[data-reader-trigger]')
     setReader({
       postId,
@@ -116,6 +152,7 @@ export default function RPPage() {
   }
 
   function closePostReader() {
+    setSavedPlace({key:markerKey,value:recall(markerKey)})
     setReader(null)
     readerTrigger.current?.focus({ preventScroll: true })
   }
@@ -772,6 +809,10 @@ async function openPosterCard(authorId, authorCharacterId) {
         <h2 className="min-w-0 flex-1 truncate font-serif text-lg text-amber-100 xl:text-xl" title={activeTopic?.title}>
           {activeTopic?.title || 'Lecture RP'}
         </h2>
+        {markerKey && savedPlace?.key===markerKey && savedPlace.value?.id && <button type="button" disabled={resuming} onClick={resumeReading}
+          className="shrink-0 rounded-lg border border-amber-100/25 px-2 py-2 text-sm text-amber-100 hover:bg-white/10" aria-label="Reprendre la lecture" title="Reprendre la lecture">
+          <span aria-hidden="true">↪</span><span className="hidden sm:inline">{resuming?' …':' Reprendre'}</span>
+        </button>}
         {activeTopic?.is_archived && <span className="text-xs text-amber-200">Archivé</span>}
     {/* Navigation téléphone */}
     <div className="flex shrink-0 gap-1 lg:hidden">
@@ -1147,7 +1188,7 @@ style={{
     startPostId={reader.postId} hasPrevious={reader.hasPrevious} hasNext={reader.hasNext}
     loadPosts={(direction, boundary) => loadReaderPosts(reader.topicId, direction, boundary)}
     renderByline={post => <PostHeader knownAuthor={participantsIndex[post.topic_id]?.find(person => person.id === post.author_character_id)} authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
-    textSize={readerTextSize} onTextSizeChange={setReaderTextSize} onClose={closePostReader} />
+    accountId={session.user.id} markerKey={markerKey} initialFraction={reader.fraction} onClose={closePostReader} />
 )}
 
 {viewer && (
