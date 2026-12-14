@@ -13,6 +13,8 @@ async function run(){
    const field=page.getByLabel('Texte du post',{exact:true})
    await page.waitForLoadState('networkidle')
    await field.fill('Réponse en cours')
+   await page.reload({waitUntil:'networkidle'})
+   assert.equal(await field.inputValue(),'Réponse en cours')
    await click('Personnage')
    assert.equal(await field.inputValue(),'')
    await click('Personnage')

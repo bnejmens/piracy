@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 export { countWords } from './words.mjs'
 
@@ -16,7 +16,13 @@ function read(key, initialText) {
 }
 
 export function useRpDraft(key, initialText = '') {
-  const [draft, setDraft] = useState(() => read(key, initialText))
+  // The initial markup must be identical on the server and in the browser.
+  // Read local drafts before paint, once per mounted draft identity.
+  const source = useRef(initialText)
+  const [draft, setDraft] = useState({ value: initialText, saved: '', status: '' })
+  useLayoutEffect(() => {
+    setDraft(read(key, source.current))
+  }, [key])
   useEffect(() => {
     function sync(event) {
       if (event.key !== key || pending.has(key)) return
