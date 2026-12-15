@@ -1,0 +1,85 @@
+.sky { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open]:not([data-instant]) .sky {
+    display: block;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 1;
+    animation: clearSky 1.65s both;
+  }
+  .approach {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: clamp(210px, 32vw, 360px);
+    max-width: 74dvh;
+    aspect-ratio: 4 / 3;
+    transform-origin: 50% 81%;
+    animation: arrive 780ms both;
+    filter: drop-shadow(0 6px 12px #10071985);
+  }
+  .departure, .sky svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .departure {
+    transform-origin: 50% 73%;
+    animation: leave 850ms 780ms both;
+  }
+  .wing {
+    transform-box: view-box;
+    transform-origin: 54% 50%;
+    animation: beat 405ms ease-in-out 4 both;
+  }
+  .face {
+    transform-origin: 46% 44%;
+    animation: nod 1.4s both;
+  }
+  .letter {
+    transform-origin: 50% 73%;
+    animation: release 265ms 780ms both;
+  }
+  .dialog[open]:not([data-instant]) .panel {
+    animation: unfold 285ms 815ms cubic-bezier(.18,.8,.24,1) both;
+  }
+}
+
+@keyframes arrive {
+  0% { transform: translate(calc(55vw + 10%), calc(-81% - 25dvh)) scale(.56) rotate(-17deg); }
+  46% { transform: translate(calc(-50% + 15vw), calc(-81% - 8dvh)) scale(.88) rotate(-11deg); }
+  77% { transform: translate(calc(-50% + 3vw), calc(-81% - 2dvh)) rotate(4deg); }
+  100% { transform: translate(-50%, -81%); }
+}
+@keyframes beat {
+  0%, 100% { transform: rotate(-7deg) scaleX(.95); }
+  54% { transform: rotate(45deg) scale(.93, .76); }
+}
+@keyframes nod {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: translateY(5px) rotate(4deg); }
+}
+@keyframes leave {
+  0% { transform: translate(0,0); }
+  24% { transform: translate(-4vw,-12dvh) rotate(-12deg); }
+  64% { transform: translate(-35vw,-31dvh) scale(.8) rotate(-19deg); }
+  100% { transform: translate(calc(-58vw - 100%),-45dvh) scale(.54) rotate(-8deg); }
+}
+@keyframes release {
+  0% { transform: translateY(0); opacity: 1; }
+  45% { transform: translateY(7%) scale(1.35); opacity: 1; }
+  100% { transform: translateY(12%) scale(1.8); opacity: 0; }
+}
+@keyframes unfold {
+  0% { transform: translateY(1.2rem) scale(.15,.06); opacity: 0; pointer-events: none; }
+  100% { transform: translateY(0) scale(1); opacity: 1; pointer-events: auto; }
+}
+@keyframes clearSky {
+  0%, 99% { visibility: visible; }
+  100% { visibility: hidden; }
+}

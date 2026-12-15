@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
+import OwlDelivery from './OwlDelivery'
+import styles from './OwlDelivery.module.css'
 import { supabase } from '@/lib/supabaseClient'
 
 // Date de dernière lecture du flux d'activité
@@ -451,7 +453,10 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
         <dialog
           ref={dialogRef}
           aria-label="Notifications"
-          className="m-auto max-h-none w-[calc(100%_-_1.5rem)] max-w-[820px] overflow-visible bg-transparent p-0 backdrop:bg-black/65 backdrop:backdrop-blur-sm sm:w-[calc(100%_-_2.5rem)]"
+          onKeyDownCapture={event => {
+            if (event.key !== 'Escape') event.currentTarget.dataset.instant = 'true'
+          }}
+          className={`${styles.dialog} m-auto max-h-none w-[calc(100%_-_1.5rem)] max-w-[820px] overflow-visible bg-transparent p-0 backdrop:bg-black/65 backdrop:backdrop-blur-sm sm:w-[calc(100%_-_2.5rem)]`}
           onClick={event => {
             if (event.target === event.currentTarget) close()
           }}
@@ -460,7 +465,8 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
             close()
           }}
         >
-          <div className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-200/20 bg-[#1d1728]/95 text-amber-50 shadow-2xl">
+          <OwlDelivery />
+          <div className={`${styles.panel} flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-200/20 bg-[#1d1728]/95 text-amber-50 shadow-2xl`}>
             {/* En-tête */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200/15 p-4 sm:p-6">
               <h3 className="font-serif text-xl text-amber-100">
