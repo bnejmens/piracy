@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import CardReview, { statusLabels } from '@/components/CardReview'
 import SiteTopbar from '@/components/SiteTopbar'
 import { supabase } from '../../lib/supabaseClient'
 import { seedTree } from './categories'
@@ -224,6 +225,12 @@ export default function WikiPage() {
 
   // UI / filtres
   const [loading, setLoading] = useState(true)
+  const [reviewOnly, setReviewOnly] = useState(false)
+  const pendingCount = cards.filter(c=>c.status==='pending').length
+  function reviewed(result) {
+    setCards(xs=>xs.map(c=>c.id === result.id ? {...c,...result} : c))
+    setViewing(c=>c?.id === result.id ? {...c,...result} : c)
+  }
   const [viewing, setViewing] = useState(null)
   const [search, setSearch] = useState('')
   const [sortKey, setSortKey] = useState('newest')
@@ -269,7 +276,7 @@ useEffect(() => {
 
       const { data: cardsRows, error: cardsErr } = await supabase
         .from('cards')
-        .select('id, owner_id, title, description, category, subcategory, sub_subcategory, category_paths, rarity, image_url, created_at')
+        .select('id, owner_id, status, title, description, category, subcategory, sub_subcategory, category_paths, rarity, image_url, created_at')
         .order('created_at', { ascending: false })
         .limit(5000)
       if (cardsErr) console.error(cardsErr)
@@ -309,6 +316,7 @@ useEffect(() => {
 const currentCatColor = useMemo(() => l1Node?.color || '#60a5fa', [l1Node])
 
 const filteredAll = useMemo(() => {
+  if (isAdmin && reviewOnly) return cards.filter(c=>c.status==='pending')
   const n = norm
   const matchNode = (cardValue, node) => {
     if (!node) return true
@@ -374,13 +382,14 @@ const filteredAll = useMemo(() => {
   }
 
   return list
-}, [cards, l1, l1Node, l2, l2Node, l3, search, sortKey])
+}, [isAdmin, reviewOnly, cards, l1, l1Node, l2, l2Node, l3, search, sortKey])
 
 const pageCount = Math.max(1, Math.ceil(filteredAll.length / PAGE_SIZE))
+useEffect(() => { setPage(p => Math.min(p, pageCount)) }, [pageCount])
 const pageStart = (page - 1) * PAGE_SIZE
 const filtered = filteredAll.slice(pageStart, pageStart + PAGE_SIZE)
 
-useEffect(() => { setPage(1) }, [l1, l2, l3, search, sortKey])
+useEffect(() => { setPage(1) }, [reviewOnly, l1, l2, l3, search, sortKey])
 
 const isCollected = (id) => collectedSet.has(id)
 
@@ -428,7 +437,7 @@ const isCollected = (id) => collectedSet.has(id)
       setViewing(null)
       const { data: cardsRows } = await supabase
         .from('cards')
-        .select('id, owner_id, title, description, category, subcategory, sub_subcategory, category_paths, rarity, image_url, created_at')
+        .select('id, owner_id, status, title, description, category, subcategory, sub_subcategory, category_paths, rarity, image_url, created_at')
         .order('created_at', { ascending: false }).limit(5000)
 setCards(cardsRows || [])
 setTree(seedTree())
@@ -467,8 +476,12 @@ setTree(seedTree())
       <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4 lg:grid lg:grid-cols-[minmax(240px,28%)_minmax(0,1fr)] lg:gap-5 lg:overflow-hidden lg:p-6">
         {/* ---- Colonne gauche ---- */}
         <section className="flex min-h-[180px] max-h-[42dvh] min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-white/15 bg-black/30 backdrop-blur-md lg:min-h-0 lg:max-h-none">
-          <header className="px-4 py-3 border-b border-white/10 text-white/90 font-medium flex items-center justify-between">
+          <header className="px-4 py-3 border-b border-white/10 text-white/90 font-medium flex flex-wrap gap-1 items-center justify-between">
             <span>Wiki / Lore</span>
+            {isAdmin && <button type="button" aria-pressed={reviewOnly} onClick={()=>setReviewOnly(!reviewOnly)}
+              className="rounded-lg border border-amber-200/40 px-2 py-1 text-xs text-amber-100 aria-pressed:bg-amber-200/20">
+              {reviewOnly ? 'Retour au wiki' : 'À valider · ' + pendingCount}
+            </button>}
             <Link href="/wiki/create" className="rounded-lg bg-amber-300 text-slate-900 text-xs font-medium px-2.5 py-1 hover:bg-amber-200">+ Créer</Link>
           </header>
 
@@ -558,7 +571,7 @@ setTree(seedTree())
 <section className="flex min-h-[320px] min-w-0 flex-col overflow-hidden rounded-2xl border border-black/30 bg-white/10 backdrop-blur-xxs lg:min-h-0">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-3 sm:px-4">
             <div className="text-white/90 font-medium">
-              {l1Node?.label || 'Catégorie'} — {l2List.find(x=>x.id===l2)?.label || 'Sous-catégorie'}
+              {reviewOnly ? 'À valider · Toutes les catégories' : <>{l1Node?.label || 'Catégorie'} — {l2List.find(x=>x.id===l2)?.label || 'Sous-catégorie'}</>}
             </div>
             <div className="text-white/60 text-sm">
               {filteredAll.length} carte(s){filteredAll.length>PAGE_SIZE ? ` • page ${page}/${pageCount}`:''}
@@ -597,6 +610,8 @@ setTree(seedTree())
           }`}
         />
 
+        {(isAdmin || card.owner_id === session?.user?.id) && card.status !== 'published' &&
+          <span className="absolute left-2 top-2 rounded-md bg-[#21182c] px-2 py-1 text-xs text-amber-100">{statusLabels[card.status]}</span>}
         <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/60 to-transparent">
           <div className="flex items-center justify-between gap-2">
             <div className="text-white text-sm font-medium truncate">
@@ -631,7 +646,7 @@ setTree(seedTree())
     </div>
   )
 })}
-            {!filtered.length && <div className="text-white/60 text-sm">Aucune carte dans cette sélection.</div>}
+            {!filtered.length && <div className="text-white/60 text-sm">{reviewOnly ? 'Toutes les propositions ont été traitées.' : 'Aucune carte dans cette sélection.'}</div>}
           </div>
 
           {pageCount>1 && (
@@ -656,7 +671,10 @@ setTree(seedTree())
                 <h3 className="min-w-0 break-words text-lg font-semibold text-white">{viewing.title}</h3>
                 <span className="text-xs text-white/70">• {new Date(viewing.created_at).toLocaleDateString()}</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {(isAdmin || viewing.owner_id === session?.user?.id) &&
+                  <span role="status" className="text-sm text-amber-100">{statusLabels[viewing.status]}</span>}
+                {isAdmin && <CardReview card={viewing} onChange={reviewed} />}
                 {(isAdmin || viewing.owner_id === session?.user?.id) && (
                   <>
                     <Link href={`/wiki/edit/${viewing.id}`} className="rounded-md border border-white/25 bg-white/10 px-2 py-1 text-white/90 text-sm hover:bg-white/20">Éditer</Link>

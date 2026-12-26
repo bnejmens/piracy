@@ -67,10 +67,13 @@ export default function CreateCardPage(){
   const router=useRouter()
 
   // Session
+  const [admin,setAdmin]=useState(null)
   const [userId,setUserId]=useState(null)
   useEffect(()=>{let ignore=false; (async()=>{
     const {data:{session}}=await supabase.auth.getSession()
-    if(!ignore){ setUserId(session?.user?.id||null); if(!session) router.replace('/auth') }
+    if(!session){ if(!ignore) router.replace('/auth'); return }
+    const {data} = await supabase.from('profiles').select('is_admin').eq('user_id',session.user.id).maybeSingle()
+    if(!ignore){ setUserId(session.user.id); setAdmin(data ? !!data.is_admin : null) }
   })(); return ()=>{ignore=true}},[router])
 
   // Arbre (seed + cartes) — même logique que /wiki
@@ -226,7 +229,7 @@ async function reloadTree() {
         <div className="mb-5 flex flex-wrap items-center justify-end gap-3">
           <div className="flex flex-wrap gap-2 sm:gap-3">
             <button onClick={()=>router.back()} className="rounded-lg bg-white/10 hover:bg-white/15 px-4 py-2 border border-white/20 text-white">Retour</button>
-            <button onClick={submit} disabled={!userId} className="rounded-lg bg-emerald-500/90 hover:bg-emerald-500 px-4 py-2 text-white disabled:opacity-50">Créer</button>
+            <button onClick={submit} disabled={!userId} className="rounded-lg bg-emerald-500/90 hover:bg-emerald-500 px-4 py-2 text-white disabled:opacity-50">{admin === null ? 'Créer' : admin ? 'Publier' : 'Soumettre à validation'}</button>
           </div>
         </div>
 

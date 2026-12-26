@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import CardReview, { statusLabels } from '@/components/CardReview'
 import SiteTopbar from '@/components/SiteTopbar'
 import { supabase } from '@/lib/supabaseClient'
 
@@ -51,7 +52,7 @@ export default function AdminHub() {
     setLoadingCards(true)
     let query = supabase
       .from('cards')
-      .select('id, title, category, subcategory, sub_subcategory, image_url, rarity, status, submitted_by, submitted_at, reviewed_by, reviewed_at')
+      .select('id, title, description, category, subcategory, sub_subcategory, image_url, rarity, status, submitted_by, submitted_at, reviewed_by, reviewed_at')
       .order('submitted_at', { ascending:true })
     if (statusTab !== 'all') query = query.eq('status', statusTab)
     const { data, error } = await query
@@ -73,10 +74,9 @@ export default function AdminHub() {
     )
   }, [cards, q])
 
-  async function cardSetStatus(id, status) {
-    const { error } = await supabase.from('cards').update({ status }).eq('id', id)
-    if (error) return alert(error.message)
-    setCards(xs => xs.filter(x => x.id !== id))
+  function updateCard(result) {
+    setCards(xs => xs.map(x => x.id === result.id ? {...x,...result} : x)
+      .filter(x => statusTab === 'all' || x.status === statusTab))
   }
 
   // -------------------- SUJETS RP --------------------
@@ -250,11 +250,12 @@ export default function AdminHub() {
                   <button key={s}
                     onClick={()=>setStatusTab(s)}
                     className={cx(
-                      'px-3 py-1.5 rounded-md border capitalize',
+                      'px-3 py-1.5 rounded-md border',
                       statusTab===s ? 'bg-amber-300 text-slate-900 border-amber-400' : 'bg-white/10 border-white/20 hover:bg-white/15'
                     )}
                   >
-                    {s}
+                    {{pending:'En attente', published:'Publiées', rejected:'Refusées', all:'Toutes'}[s]}
+                    {s === statusTab && !loadingCards && ' (' + cards.length + ')'}
                   </button>
                 ))}
               </div>
@@ -270,16 +271,14 @@ export default function AdminHub() {
                         <div className="text-xs text-white/70 truncate">
                           {c.category || 'Divers'}{c.subcategory ? ` / ${c.subcategory}` : ''}{c.sub_subcategory ? ` / ${c.sub_subcategory}` : ''}
                         </div>
-                        <div className="text-[11px] text-white/50">Envoyée le {fmt(c.submitted_at)} • auteur: {c.submitted_by}</div>
+                        <div className="text-[11px] text-white/50">Envoyée le {fmt(c.submitted_at)} · {statusLabels[c.status]}</div>
+                        <details className="mt-1 text-sm"><summary className="cursor-pointer text-amber-100">Lire la fiche</summary>
+                          <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{c.description || 'Sans description'}</p>
+                        </details>
                       </div>
                       <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">
                         <Link href={`/wiki/edit/${c.id}`} className="rounded-md border border-white/20 bg-white/10 px-2 py-1.5 text-sm hover:bg-white/15">Éditer</Link>
-                        {c.status!=='published' && (
-                          <button onClick={()=>cardSetStatus(c.id,'published')} className="rounded-md bg-emerald-400 text-slate-900 px-2 py-1.5 text-sm hover:bg-emerald-300">Publier</button>
-                        )}
-                        {c.status!=='rejected' && (
-                          <button onClick={()=>cardSetStatus(c.id,'rejected')} className="rounded-md bg-rose-400 text-slate-900 px-2 py-1.5 text-sm hover:bg-rose-300">Refuser</button>
-                        )}
+                        <CardReview card={c} onChange={updateCard} />
                       </div>
                     </li>
                   ))}

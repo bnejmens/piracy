@@ -39,6 +39,7 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
   const headerRef = useRef(null)
   const rpButtonRef = useRef(null)
   const [openMenu, setOpenMenu] = useState(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [signedIn, setSignedIn] = useState(null)
   const [characters, setCharacters] = useState([])
   const [activeCharacter, setActiveCharacter] = useState(null)
@@ -51,11 +52,15 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
     const { data: { session } } = await supabase.auth.getSession()
     setSignedIn(Boolean(session?.user?.id))
     if (!session?.user?.id) {
+      setIsAdmin(false)
       setCharacters([])
       setActiveCharacter(null)
       return
     }
 
+    const {data: profile} = await supabase.from('profiles').select('is_admin')
+      .eq('user_id',session.user.id).maybeSingle()
+    setIsAdmin(profile?.is_admin === true)
     const { data, error } = await supabase
       .from('characters')
       .select('id, name, avatar_url, is_active, is_archived')
@@ -223,6 +228,7 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
               {openMenu === 'quick' && (
                 <>
                   <nav aria-label="Accès rapides" className="absolute right-3 top-full z-50 mt-2 max-h-[65dvh] w-60 sm:right-0 overflow-y-auto rounded-xl border border-amber-200/25 bg-[#302037] p-2 shadow-2xl">
+                    {isAdmin && <Link href="/admin" onClick={closeMenus} className="block rounded-lg px-3 py-2 text-sm font-medium text-amber-200 hover:bg-white/10">Administration</Link>}
                     {QUICK_LINKS.filter(link => link.href !== pathname || link.href === '/rp').map(link => (
                       <Link key={link.href} href={link.href} onClick={closeMenus} className="block rounded-lg px-3 py-2 text-sm text-amber-50 hover:bg-white/10">
                         {link.label}

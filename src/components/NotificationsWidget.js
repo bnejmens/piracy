@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
+import { reviewEvent } from './CardReview'
 import OwlDelivery from './OwlDelivery'
 import styles from './OwlDelivery.module.css'
 import { supabase } from '@/lib/supabaseClient'
@@ -133,6 +134,41 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
 
   const [err, setErr] = useState('')
   const [unreadCount, setUnreadCount] = useState(0)
+
+  const [wikiQueue,setWikiQueue] = useState({count:0, titles:[]})
+  const [canReview,setCanReview] = useState(false)
+  useEffect(() => {
+    let active = true
+    async function check() {
+      const {data:{session}} = await supabase.auth.getSession()
+      if (!session) return
+      const {data} = await supabase.from('profiles').select('is_admin').eq('user_id',session.user.id).maybeSingle()
+      if (active) setCanReview(data?.is_admin === true)
+    }
+    void check()
+    return () => {active = false}
+  }, [])
+  useEffect(() => {
+    if (!canReview) return
+    let token = 0
+    async function refresh() {
+      if (document.hidden) return
+      const current = ++token
+      const {data,count,error} = await supabase.from('cards').select('title',{count:'exact'})
+        .eq('status','pending').order('submitted_at').limit(3)
+      if (!error && current === token) setWikiQueue({count:count || 0,titles:data.map(c=>c.title)})
+    }
+    void refresh()
+    const timer = setInterval(refresh,45000)
+    window.addEventListener(reviewEvent,refresh)
+    document.addEventListener('visibilitychange',refresh)
+    return () => {
+      token++
+      clearInterval(timer)
+      window.removeEventListener(reviewEvent,refresh)
+      document.removeEventListener('visibilitychange',refresh)
+    }
+  }, [canReview,open])
 
   // Compteur : activités récentes + invitations en attente
   const fetchUnreadCount = useCallback(async () => {
@@ -410,9 +446,10 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
     )
   }
 
-  const hasNew = unreadCount > 0
+  const total = unreadCount + wikiQueue.count
+  const hasNew = total > 0
   const displayCount =
-    unreadCount > 99 ? '99+' : String(unreadCount)
+    total > 99 ? '99+' : String(total)
 
   return (
     <>
@@ -509,6 +546,13 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
                 </p>
               ) : (
                 <>
+                  {wikiQueue.count > 0 && <section className="rounded-xl border border-amber-200/30 bg-amber-200/5 p-4">
+                    <h4 className="font-serif text-lg text-amber-200">Wiki · À valider ({wikiQueue.count})</h4>
+                    <ul className="my-2 list-inside list-disc break-words text-sm">
+                      {wikiQueue.titles.map((title,i)=><li key={i}>{title}</li>)}
+                    </ul>
+                    <Link href="/admin" onNavigate={close} className="text-sm text-amber-100 underline">Examiner les propositions</Link>
+                  </section>}
                   {/* Invitations RP */}
                   {invitations.length > 0 && (
                     <section>
@@ -638,7 +682,7 @@ export default function NotificationsWidget({ menu = false, onOpen, returnFocusR
                     </section>
                   )}
 
-                  {!items.length &&
+                  {!wikiQueue.count && !items.length &&
                     !invitations.length &&
                     !acceptedTopic &&
                     !err && (
