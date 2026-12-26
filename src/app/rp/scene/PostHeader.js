@@ -1,7 +1,36 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabaseClient'
 
-export default function PostHeader({ knownAuthor, authorCharacterId, createdAt, onAvatarClick }) {
+import { postPath } from '@/lib/postLinks.mjs'
+
+function PostLink({ number }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  async function copy(event) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    const url = event.currentTarget.href
+    try {
+      await navigator.clipboard.writeText(url)
+      clearTimeout(timer.current)
+      setCopied(true)
+      timer.current = setTimeout(() => setCopied(false), 2000)
+    } catch {
+      window.prompt('Copie le lien de cette réponse', url)
+    }
+  }
+  return <a href={postPath(number)} onClick={copy} title="Copier le lien de cette réponse"
+    aria-label={'Copier le lien de la réponse n° ' + number}
+    className="relative ml-auto inline-flex min-h-9 min-w-11 shrink-0 items-center justify-center rounded-lg border border-current/25 px-2 text-sm font-medium tabular-nums hover:bg-current/10 focus-visible:outline">
+    #{number}
+    <span role="status" className={copied ? 'absolute right-0 top-full z-20 mt-1 whitespace-nowrap rounded-md bg-[#392b42] px-3 py-1 text-xs text-amber-100 shadow-lg' : 'sr-only'}>
+      {copied ? 'Lien copié ✓' : ''}
+    </span>
+  </a>
+}
+
+export default function PostHeader({ number, knownAuthor, authorCharacterId, createdAt, onAvatarClick }) {
   const [fallback, setDisplay] = useState(null)
   const display = knownAuthor || fallback
   useEffect(() => {
@@ -38,6 +67,7 @@ export default function PostHeader({ knownAuthor, authorCharacterId, createdAt, 
         <div className="break-words font-semibold">{name}</div>
         <div className="text-xs opacity-70">{new Date(createdAt).toLocaleString()}</div>
       </div>
+      {number && <PostLink number={number} />}
     </div>
   )
 }

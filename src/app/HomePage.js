@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { afterLogin } from '@/lib/postLinks.mjs'
 import AlwaysLoginHeading from '@/components/AlwaysLoginHeading'
 import { supabase, invalidReturn, recoveryReturn, recoveryUser } from '@/lib/supabaseClient'
 import { authMessage, callback, connect, register, reset, validEmail, validHandle } from '@/lib/account.mjs'
@@ -54,7 +55,7 @@ export default function HomePage({ alternate = false }) {
         else if (!recovery.current) timer = setTimeout(expired, 3000)
         return
       }
-      if (!error && data.session) router.replace('/dashboard')
+      if (!error && data.session) router.replace(afterLogin(window.location.search))
       else setMode(window.location.hash === '#inscription' ? 'signup' : 'login')
     }
     init().catch(() => { if (active) setMode('login') })
@@ -101,11 +102,11 @@ export default function HomePage({ alternate = false }) {
       } else if (signup) {
         const result = await register(supabase, name, password, pseudo)
         if (result.error) throw result.error
-        router.replace(result.path)
+        router.replace(result.path === '/dashboard' ? afterLogin(window.location.search) : result.path)
       } else {
         const {error} = await connect(supabase, name, password)
         if (error) throw error
-        router.replace('/dashboard')
+        router.replace(afterLogin(window.location.search))
       }
     } catch (e) {
       setError(authMessage(e))
@@ -142,7 +143,7 @@ export default function HomePage({ alternate = false }) {
               : mode === 'sent' || mode === 'done' ? (
                 <div className="space-y-5 text-center" role="status">
                   <p>{mode === 'sent' ? 'Si un compte est associé à cette adresse, tu recevras un lien de réinitialisation. Pense à vérifier tes indésirables.' : 'Ton mot de passe a été modifié.'}</p>
-                  <button className={primary + ' px-5'} onClick={() => mode === 'done' ? router.replace('/dashboard') : switchTo('login')}>
+                  <button className={primary + ' px-5'} onClick={() => mode === 'done' ? router.replace(afterLogin(window.location.search)) : switchTo('login')}>
                     {mode === 'done' ? 'Accéder au forum' : 'Retour à la connexion'}
                   </button>
                 </div>

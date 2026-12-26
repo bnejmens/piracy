@@ -11,6 +11,7 @@ import { formatPost, sanitizePost } from './postContent'
 import { keep, recall, scopedKey } from '@/lib/comfort.mjs'
 import { musicPanel, PlaylistPicker } from './WritingMusic'
 import SceneWriter from './SceneWriter'
+import { sharedNumber, pageOf } from '@/lib/postLinks.mjs'
 import PostHeader from './PostHeader'
 import ProfileModal from './ProfileModal'
 import { supabase } from '@/lib/supabaseClient'
@@ -30,8 +31,10 @@ const GLASS = {
 const frost = v => ({ backgroundColor: v.bg, backdropFilter: `blur(${v.blur})`, WebkitBackdropFilter: `blur(${v.blur})` })
 
 /* -------------------- BBCode -> HTML -------------------- */
+const TOPIC_COLUMNS = 'id,title,created_at,updated_at,author_id,created_by,location_id,soundtrack_playlist_id,is_archived,archived_at'
+const missingPost = 'Cette réponse a été supprimée ou tu n’y as pas accès.'
 const POSTS_PER_PAGE = 20
-const POST_COLUMNS = 'id, topic_id, author_id, author_character_id, content_raw, content_html, created_at'
+const POST_COLUMNS = 'id, topic_id, author_id, author_character_id, content_raw, content_html, created_at, post_number'
 
 /* --------------------------- Page RP --------------------------- */
 export default function RPPage() {
@@ -62,7 +65,9 @@ export default function RPPage() {
     const pane = postsScroll.current
     if (!pane) return
     function positionPage() {
-      const last = postPage.toEnd && Array.from(pane.querySelectorAll('[data-rp-reply]')).at(-1)
+      const last = postPage.targetId
+        ? pane.querySelector('[data-rp-reply="' + postPage.targetId + '"]')
+        : postPage.toEnd && Array.from(pane.querySelectorAll('[data-rp-reply]')).at(-1)
       pane.scrollTop = last ? pane.scrollTop + last.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8 : 0
     }
     if (pane.clientHeight || typeof ResizeObserver === 'undefined') {
@@ -406,7 +411,7 @@ async function openPosterCard(authorId, authorCharacterId) {
     return () => window.removeEventListener(CHARACTER_EVENT, onCharacterChanged)
   }, [])
 
-  const loadPosts = useCallback(async (topicId, requestedPage, { toEnd = false } = {}) => {
+  const loadPosts = useCallback(async (topicId, requestedPage, { toEnd = false, target = null } = {}) => {
     const request = ++postsRequest.current
     setPostsLoading(true)
     setPostsError('')
@@ -417,7 +422,8 @@ async function openPosterCard(authorId, authorCharacterId) {
       if (countError) throw countError
       const total = count || 0
       const lastPage = Math.max(1, Math.ceil(total / POSTS_PER_PAGE))
-      const number = Math.min(requestedPage ?? lastPage, lastPage)
+      const number = target ? await pageOf(supabase, target, POSTS_PER_PAGE) : Math.min(requestedPage ?? lastPage, lastPage)
+      if (request !== postsRequest.current) return
       const offset = (number - 1) * POSTS_PER_PAGE
       const { data, error } = await supabase.from('rp_posts')
         .select(POST_COLUMNS)
@@ -427,8 +433,9 @@ async function openPosterCard(authorId, authorCharacterId) {
         .range(offset, offset + POSTS_PER_PAGE - 1)
       if (request !== postsRequest.current) return
       if (error) throw error
+      if (target && !data?.some(p => p.id === target.id)) throw new Error(missingPost)
       setPosts((data || []).map(post => ({...post, content_html:sanitizePost(post.content_html)})))
-      setPostPage({ topicId, number, total, toEnd })
+      setPostPage({ topicId, number, total, toEnd, targetId: target?.id })
     } catch (error) {
       if (request === postsRequest.current) setPostsError(error.message || 'Impossible de charger les réponses.')
     } finally {
@@ -439,16 +446,36 @@ async function openPosterCard(authorId, authorCharacterId) {
   const loadTopics = useCallback(async () => {
     const { data, error } = await supabase
       .from('rp_topics')
-      .select('id,title,created_at,updated_at,author_id,created_by,location_id,soundtrack_playlist_id,is_archived,archived_at')
+      .select(TOPIC_COLUMNS)
       .order('created_at', { ascending: false })
       .limit(200)
 
     if (error) {
-      console.error(error)
+      setPostsError('Impossible de charger les scènes.')
       return
     }
 
     const list = data || []
+    const params = new URLSearchParams(window.location.search)
+    const number = sharedNumber(params)
+    let target = null
+    if (params.has('post')) {
+      if (!number) { setPostsError('Ce lien de réponse est invalide.'); setTopics(list); return }
+      const result = await supabase.from('rp_posts').select('id,topic_id,created_at')
+        .eq('post_number', number).maybeSingle()
+      target = result.data
+      // The shared scene may be older than the 200 entries in the menu.
+      if (target && !list.some(t => t.id === target.topic_id)) {
+        const topic = await supabase.from('rp_topics').select(TOPIC_COLUMNS).eq('id', target.topic_id).maybeSingle()
+        if (topic.data) list.unshift(topic.data)
+        else target = null
+      }
+      if (!target) {
+        setTopics(list)
+        setPostsError(result.error ? 'Impossible de charger la réponse.' : missingPost)
+        return
+      }
+    }
     setTopics(list)
 
     const [zonesResult, placesResult] = await Promise.all([
@@ -477,14 +504,12 @@ async function openPosterCard(authorId, authorCharacterId) {
         ))
       }
 
-      const requested = new URLSearchParams(
-        window.location.search
-      ).get('topic')
+      const requested = target?.topic_id || params.get('topic')
 
       const first = list.find(t => t.id === requested) || list[0]
 
       setActiveTopic(first)
-      await loadPosts(first.id, undefined, { toEnd: true })
+      await loadPosts(first.id, undefined, { toEnd: !target, target })
     }
   }, [loadPosts])
 
@@ -492,7 +517,11 @@ async function openPosterCard(authorId, authorCharacterId) {
   useEffect(() => {
     const run = async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { router.push('/auth'); return }
+      if (!session) {
+        const number = sharedNumber(window.location.search)
+        router.replace(number ? '/auth?post=' + number : '/auth')
+        return
+      }
       setSession(session)
 
       const { data: myProfile } = await supabase
@@ -552,7 +581,7 @@ async function openPosterCard(authorId, authorCharacterId) {
     const { data, error } = await supabase
       .from('rp_posts')
       .insert(payload)
-      .select('id, topic_id, author_id, author_character_id, content_raw, content_html, created_at')
+      .select(POST_COLUMNS)
       .single()
     if (error) { alert(error.message); return }
 
@@ -594,7 +623,7 @@ async function openPosterCard(authorId, authorCharacterId) {
       .from('rp_posts')
       .update({ content_raw: editingRaw, content_html: processedHtml })
       .eq('id', editingPostId)
-      .select('id, topic_id, author_id, author_character_id, content_raw, content_html, created_at')
+      .select(POST_COLUMNS)
       .single()
     if (error) { alert(error.message); return }
     setPosts(ps => ps.map(p => p.id === editingPostId ? {...data, content_html:sanitizePost(data.content_html)} : p))
@@ -620,7 +649,7 @@ async function openPosterCard(authorId, authorCharacterId) {
       .from('rp_topics')
       .update({ title: next.trim() })
       .eq('id', t.id)
-      .select('id,title,created_at,updated_at,author_id,created_by,location_id,soundtrack_playlist_id,is_archived,archived_at')
+      .select(TOPIC_COLUMNS)
       .single()
     if (error) { alert(error.message); return }
     setTopics(ts => ts.map(x => x.id === t.id ? data : x))
@@ -1138,13 +1167,13 @@ style={{
             {activeTopic?.id === postPage.topicId && posts.map(p => {
               const mine = p.author_id === session?.user?.id
               return (
-                <div key={p.id} data-rp-reply className="min-w-0 space-y-2">
+                <div key={p.id} data-rp-reply={p.id} className="min-w-0 space-y-2">
                 <article
-                         className="relative rounded-2xl border px-4 py-3"
+                         className={`relative rounded-2xl border px-4 py-3 ${postPage.targetId === p.id ? 'ring-2 ring-amber-200/70' : ''}`}
                          style={frost(mine ? GLASS.cardMine : GLASS.cardOther)}>
 
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <PostHeader
+                  <PostHeader number={p.post_number}
   knownAuthor={participantsIndex[activeTopic.id]?.find(person => person.id === p.author_character_id)}
   authorCharacterId={p.author_character_id}
   createdAt={p.created_at}
@@ -1223,9 +1252,9 @@ style={{
               <div className="text-white/60 text-sm">Pas encore de posts.</div>
             )}
             {postsLoading && <p role="status" className="text-sm text-white/60">Chargement des réponses…</p>}
-            {activeTopic && postsError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-rose-200">
+            {postsError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-rose-200">
               {postsError}
-              <button type="button" className="underline" onClick={() => loadPosts(activeTopic.id, postPage.topicId === activeTopic.id ? postPage.number : undefined)}>Réessayer</button>
+              <button type="button" className="underline" onClick={() => !activeTopic || window.location.search.includes('post=') ? window.location.reload() : loadPosts(activeTopic.id, postPage.topicId === activeTopic.id ? postPage.number : undefined)}>Réessayer</button>
             </div>}
           </div>
         </section>
@@ -1237,7 +1266,7 @@ style={{
     openMusic={() => setReaderMusic(true)} foldMusic={foldReaderMusic} title={activeTopic?.title} initialPosts={reader.posts}
     startPostId={reader.postId} hasPrevious={reader.hasPrevious} hasNext={reader.hasNext}
     loadPosts={(direction, boundary) => loadReaderPosts(reader.topicId, direction, boundary)}
-    renderByline={post => <PostHeader knownAuthor={participantsIndex[post.topic_id]?.find(person => person.id === post.author_character_id)} authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
+    renderByline={post => <PostHeader number={post.post_number} knownAuthor={participantsIndex[post.topic_id]?.find(person => person.id === post.author_character_id)} authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
     accountId={session.user.id} markerKey={markerKey} initialFraction={reader.fraction} />
             )}
         {(readerMusic || (soundtrackOpen && playingList)) && (
