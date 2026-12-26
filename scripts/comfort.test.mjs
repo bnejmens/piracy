@@ -8,7 +8,7 @@ test('reading marks and message drafts are isolated per account, character and t
  assert.equal(scopedKey('message','a',null,'s'),null)
 })
 test('invalid preferences restore defaults',()=>{
- assert.deepEqual(readerOptions({width:-5,size:300,spacing:0}),{width:55,size:19,spacing:1.85})
+ assert.deepEqual(readerOptions({width:-5,size:300,spacing:0}),{width:48,size:19,spacing:1.65,font:'serif',align:'justify'})
  assert.equal(readerOptions({width:68}).width,68)
 })
 test('scrolling to the previous reply keeps the correct reading mark',()=>{
@@ -29,4 +29,11 @@ test('short-lived drafts stay in the tab and clear after sending',()=>{
    keep('draft','',true)
    assert.equal(values.size,0)
  }finally{delete globalThis.window}
+})
+
+test('reading preferences preserve previous spacing and width and allow ragged right text',()=>{
+ const old = readerOptions({width:55,size:21,spacing:1.85})
+ assert.deepEqual(old,{width:55,size:21,spacing:1.85,font:'serif',align:'justify'})
+ const custom = {...old,font:'sans',align:'left'}
+ assert.deepEqual(readerOptions(custom),custom)
 })

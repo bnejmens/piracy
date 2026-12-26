@@ -306,7 +306,7 @@ onVimeo={() => {
         <h3 className="font-serif text-xl text-amber-100">Prévisualisation</h3>
         <button type="button" onClick={() => previewRef.current.close()}>Fermer</button>
       </div>
-      <div className="rp-preview prose prose-invert max-w-none px-5 py-4" dangerouslySetInnerHTML={{ __html: preview || '' }} />
+      <div lang="fr" className="rp-preview prose prose-invert max-w-none px-5 py-4" dangerouslySetInnerHTML={{ __html: preview || '' }} />
     </dialog>
   </>
 }

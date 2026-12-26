@@ -2,14 +2,81 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { currentPassage, keep, recall, readerOptions } from '@/lib/comfort.mjs'
-import SoundTrigger from './audio/SoundTrigger'
+import { useAudio } from './audio/AudioProvider'
+import { supabase } from '@/lib/supabaseClient'
 import styles from './RpPostReader.module.css'
 
-export default function RpPostReader({ theme, themeControls, palette, title, initialPosts, startPostId, hasPrevious, hasNext, loadPosts, renderByline, accountId, markerKey, initialFraction = 0, onClose }) {
+// The same dialog hosts the non-modal scene player and the modal reader.
+// The iframe keeps its DOM parent throughout both transitions.
+export function ReaderSurface({ reading, theme, palette, dockClass, onClose, children }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (!reading && dialog.matches(':modal')) {
+      dialog.close()
+      dialog.show()
+    }
+  }, [reading])
+  return (
+    <dialog ref={ref} open={!reading} data-theme={theme}
+      aria-labelledby={reading ? 'rp-reader-title' : undefined}
+      aria-label={reading ? undefined : 'Bande-son'}
+      onClose={event => { if (reading && !event.currentTarget.open) onClose() }}
+      className={reading ? [styles.reader, palette].join(' ') : dockClass}>
+      {children}
+    </dialog>
+  )
+}
+
+function PlaylistChoices({ soundtrack, playingId, onPick }) {
+  const [lists, setLists] = useState(null)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    supabase.from('off_playlists').select('id,title,is_public').order('title').limit(300)
+      .then(({ data, error }) => {
+        if (cancelled) return
+        setError(Boolean(error))
+        setLists(data || [])
+      })
+    return () => { cancelled = true }
+  }, [])
+  const choice = list => (
+    <button key={list.id} type="button" aria-current={list.id === playingId}
+      onClick={() => onPick(list)}>
+      {list.id === playingId && '♫ '}{list.title}
+      {list.id === soundtrack?.id ? ' · Bande-son du RP' : list.is_public === false ? ' · Privée' : ''}
+    </button>
+  )
+  return <>
+    {soundtrack && choice(soundtrack)}
+    {lists === null ? <p>Chargement…</p> : error ? <p role="alert">Playlists indisponibles.</p> :
+      !lists.length && !soundtrack ? <p>Aucune playlist disponible.</p> :
+      lists.filter(list => list.id !== soundtrack?.id).map(choice)}
+  </>
+}
+
+export default function RpPostReader({ themeControls, soundtrack, playingId, onPlaylist, hasPlayer, title, initialPosts, startPostId, hasPrevious, hasNext, loadPosts, renderByline, accountId, markerKey, initialFraction = 0 }) {
   const prefKey = 'always:reader-options:'+accountId
   const [prefs,setPrefs] = useState(()=>readerOptions(recall(prefKey)))
   const [settings,setSettings] = useState(false)
+  const [audioMenu, setAudioMenu] = useState(null)
+  const { setIsOpen } = useAudio()
+  const audioRef = useRef(null)
+  const audioButton = useRef(null)
   const textSize = prefs.size
+  useEffect(() => {
+    if (!audioMenu) return
+    const dismiss = event => {
+      if (!audioRef.current?.contains(event.target)) setAudioMenu(null)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+    }
+  }, [audioMenu])
   const layoutAnchor = useRef(null)
   const remember = useCallback(() => {
     const root = scrollRef.current
@@ -103,7 +170,8 @@ export default function RpPostReader({ theme, themeControls, palette, title, ini
   }
 
   useLayoutEffect(() => {
-    const dialog = dialogRef.current
+    const dialog = scrollRef.current.closest('dialog')
+    dialogRef.current = dialog
     if (!dialog.open) dialog.showModal()
     closeRef.current?.focus({ preventScroll: true })
     const start = startRef.current
@@ -118,7 +186,7 @@ export default function RpPostReader({ theme, themeControls, palette, title, ini
     const root = scrollRef.current
     const item = [...root.querySelectorAll('article[data-passage]')].find(el=>el.dataset.passage===anchor.id)
     if (item) root.scrollTop = item.offsetTop + item.offsetHeight*anchor.fraction - 20
-  },[prefs,settings])
+  },[prefs,settings,hasPlayer])
 
   useEffect(()=>{
     const root = scrollRef.current
@@ -136,8 +204,24 @@ export default function RpPostReader({ theme, themeControls, palette, title, ini
     }
   },[remember])
 
+  useEffect(() => {
+    const dialog = dialogRef.current
+    function cancel(event) {
+      if (audioMenu) {
+        event.preventDefault()
+        setAudioMenu(null)
+        audioButton.current?.focus()
+      } else if (settings) {
+        event.preventDefault()
+        setSettings(false)
+      } else remember()
+    }
+    dialog.addEventListener('cancel', cancel)
+    return () => dialog.removeEventListener('cancel', cancel)
+  }, [audioMenu, settings, remember])
+
   return (
-    <dialog onCancel={event=>{if(settings){event.preventDefault();setSettings(false)}else remember()}} ref={dialogRef} aria-labelledby="rp-reader-title" onClose={onClose} data-theme={theme} className={[styles.reader, palette].join(' ')}>
+    <div className={styles.pages}>
       <div className={styles.toolbar}>
         <div className={styles.toolbarInner}>
           <h2 id="rp-reader-title" className={styles.title}>{title || 'Lecture du RP'}</h2>
@@ -147,18 +231,42 @@ export default function RpPostReader({ theme, themeControls, palette, title, ini
               disabled={textSize <= 17} onClick={() => onTextSizeChange(textSize - 2)}>A−</button>
             <button type="button" aria-label="Agrandir le texte" title="Agrandir le texte"
               disabled={textSize >= 27} onClick={() => onTextSizeChange(textSize + 2)}>A+</button>
-            <button type="button" aria-label="Réglages de lecture" title="Interligne et largeur" aria-expanded={settings} onClick={()=>{layoutAnchor.current=currentPassage(scrollRef.current);setSettings(!settings)}}>Aa</button>
-            <span className={styles.ambience}><SoundTrigger /></span>
+            <button type="button" aria-label="Réglages de lecture" title="Police, interligne, largeur et alignement" aria-expanded={settings} onClick={()=>{layoutAnchor.current=currentPassage(scrollRef.current);setSettings(!settings)}}>Aa</button>
+            <div className={styles.ambience} ref={audioRef}>
+              <button id="reader-audio-toggle" type="button" ref={audioButton} title="Ambiance sonore et playlists"
+                aria-label="Ambiance sonore et playlists" aria-expanded={Boolean(audioMenu)}
+                onClick={() => setAudioMenu(audioMenu ? null : 'choose')}>♫</button>
+              {audioMenu && <div className={styles.soundMenu}>
+                {audioMenu === 'choose' ? <>
+                  <button type="button" onClick={() => { setAudioMenu(null); audioButton.current.focus(); setIsOpen(true) }}>Ambiance sonore</button>
+                  <button type="button" onClick={() => { audioButton.current.focus(); setAudioMenu('lists') }}>Playlists</button>
+                </> : <>
+                  <button type="button" onClick={() => setAudioMenu('choose')}>← Playlists</button>
+                  <PlaylistChoices soundtrack={soundtrack} playingId={playingId} onPick={list => {
+                    if (!hasPlayer) layoutAnchor.current = currentPassage(scrollRef.current)
+                    onPlaylist(list)
+                    setAudioMenu(null)
+                    audioButton.current.focus()
+                  }} />
+                </>}
+              </div>}
+            </div>
             <button ref={closeRef} type="button" onClick={() => {remember();dialogRef.current.close()}}>Fermer</button>
           </div>
         </div>
       </div>
       {settings && <div className={styles.settings}>
+        <label>Police <select value={prefs.font} onChange={e=>change({font:e.target.value})}>
+          <option value="serif">Georgia</option><option value="sans">Sans empattement</option>
+        </select></label>
+        <label>Alignement <select value={prefs.align} onChange={e=>change({align:e.target.value})}>
+          <option value="justify">Justifié</option><option value="left">À gauche</option>
+        </select></label>
         <label>Interligne <select value={prefs.spacing} onChange={e=>change({spacing:Number(e.target.value)})}>
-          <option value="1.55">Serré</option><option value="1.85">Normal</option><option value="2.15">Aéré</option>
+          <option value="1.55">Serré</option><option value="1.65">Normal</option><option value="1.85">Confort</option><option value="2.15">Aéré</option>
         </select></label>
         <label>Largeur <select value={prefs.width} onChange={e=>change({width:Number(e.target.value)})}>
-          <option value="43">Étroite</option><option value="55">Normale</option><option value="68">Large</option>
+          <option value="43">Étroite</option><option value="48">Normale</option><option value="55">Étendue</option><option value="68">Large</option>
         </select></label>
         <button type="button" onClick={()=>change(readerOptions())}>Réinitialiser</button>
       </div>}
@@ -167,11 +275,11 @@ export default function RpPostReader({ theme, themeControls, palette, title, ini
         {posts.map(post => (
           <article data-passage={post.id} key={post.id} ref={post.id === startPostId ? startRef : undefined} className={styles.page}>
             <div className={styles.byline}>{renderByline(post)}</div>
-            <div className={styles.content} dangerouslySetInnerHTML={{ __html: post.html }} />
+            <div className={styles.content} lang="fr" data-font={prefs.font} style={{textAlign:prefs.align}} dangerouslySetInnerHTML={{ __html: post.html }} />
           </article>
         ))}
         {pageControl('next', nextRef)}
       </div>
-    </dialog>
+    </div>
   )
 }

@@ -93,3 +93,41 @@
   .dock { grid-row: 1; grid-column: 2; align-self: start; }
   .queue { bottom: auto; top: 0; inset-inline: auto calc(100% + 6px); width: min(280px, 40vw); max-height: 200px; }
 }
+
+.surface {
+  position: relative;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  grid-column: 1;
+  grid-row: 2;
+  overflow: visible;
+  background: transparent;
+  z-index: 2;
+}
+.readingDock {
+  flex: none;
+  width: min(100%, 520px);
+  align-self: center;
+  background: #21182c;
+  color: #f9edd8;
+  border-radius: 12px;
+  margin: 0 auto env(safe-area-inset-bottom);
+}
+.readingDock .queue { max-height: min(350px, calc(100dvh - 320px)); }
+@media (min-width: 1024px), (min-width: 580px) and (max-height: 540px) {
+  .readingDock {
+    align-self: flex-end;
+    width: clamp(312px, 28vw, 372px);
+    margin: 0 10px 12px 0;
+  }
+  .readingDock .queue { max-height: min(350px, calc(100dvh - 240px)); }
+}
+@media (max-height: 540px) and (min-width: 580px) and (max-width: 1023px) {
+  .surface { grid-row: 1; grid-column: 2; align-self: start; }
+}

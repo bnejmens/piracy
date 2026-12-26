@@ -16,7 +16,7 @@ import { supabase } from '@/lib/supabaseClient'
 import YouTubePlaylistPlayer from '@/components/offrecords/YouTubePlaylistPlayer'
 import SiteTopbar, { CHARACTER_EVENT } from '@/components/SiteTopbar'
 import RpInvestigation from '@/components/RpInvestigation'
-import RpPostReader from '@/components/RpPostReader'
+import RpPostReader, { ReaderSurface } from '@/components/RpPostReader'
 
 /* ------------ Réglages “verre flou” ------------ */
 const GLASS = {
@@ -209,20 +209,36 @@ export default function RPPage() {
   const [soundtrack, setSoundtrack] = useState(null)
   // Closing the track list must not unmount the YouTube iframe.
   const [soundtrackOpen, setSoundtrackOpen] = useState(false)
+  const [customList, setCustomList] = useState(null)
+  const playingList = customList || soundtrack
+  const reading = Boolean(reader && reader.topicId === activeTopic?.id)
+  function selectPlaylist(list) {
+    if (!soundtrackOpen || list.id !== playingList?.id) {
+      setSoundtrackTracks([])
+      setTracksLoading(true)
+      setTrackError('')
+    }
+    setCustomList(list.id === soundtrack?.id ? null : list)
+    setQueueOpen(true)
+    setSoundtrackOpen(true)
+  }
   const [queueOpen, setQueueOpen] = useState(false)
   const [trackError, setTrackError] = useState('')
   const [tracksLoading, setTracksLoading] = useState(false)
   const musicButton = useRef(null)
   function showMusic() {
+    if (customList) { selectPlaylist(soundtrack); return }
     setQueueOpen(!soundtrackOpen || !queueOpen)
     setSoundtrackOpen(true)
   }
   function stopMusic() {
     setQueueOpen(false)
+    setCustomList(null)
     setSoundtrackOpen(false)
     setSoundtrackTracks([])
     setTrackError('')
-    musicButton.current?.focus({ preventScroll: true })
+    if (reading) document.getElementById('reader-audio-toggle')?.focus({ preventScroll: true })
+    else musicButton.current?.focus({ preventScroll: true })
   }
   const [soundtrackTracks, setSoundtrackTracks] = useState([])
   const [soundtrackChoices, setSoundtrackChoices] = useState([])
@@ -301,6 +317,7 @@ async function openPosterCard(authorId, authorCharacterId) {
     let cancelled = false
     setSoundtrack(null)
     setSoundtrackTracks([])
+    setCustomList(null)
     setSoundtrackOpen(false)
     setQueueOpen(false)
     setTrackError('')
@@ -329,13 +346,13 @@ async function openPosterCard(authorId, authorCharacterId) {
   }, [activeTopic?.id, activeTopic?.soundtrack_playlist_id])
 
   useEffect(() => {
-    if (!soundtrackOpen || !soundtrack?.id) return
+    if (!soundtrackOpen || !playingList?.id) return
     let cancelled = false
     setTracksLoading(true)
     setTrackError('')
     supabase.from('off_tracks')
       .select('id,video_id,title,created_at')
-      .eq('playlist_id', soundtrack.id)
+      .eq('playlist_id', playingList.id)
       .order('created_at', { ascending: true })
       .then(({ data, error }) => {
         if (cancelled) return
@@ -344,7 +361,7 @@ async function openPosterCard(authorId, authorCharacterId) {
         setSoundtrackTracks(data || [])
       })
     return () => { cancelled = true }
-  }, [soundtrackOpen, soundtrack?.id])
+  }, [soundtrackOpen, playingList?.id])
 
   const editSoundtrack = async () => {
     if (!activeTopic || !session || activeTopic.is_archived) return
@@ -867,7 +884,7 @@ async function openPosterCard(authorId, authorCharacterId) {
         className="ml-auto shrink-0 rounded-lg px-2 py-2 text-xs text-amber-50 hover:bg-white/10 sm:text-sm">
         Infos <span className="hidden sm:inline">· {participants.length} participant{participants.length > 1 ? 's' : ''}</span>
       </button>}
-      {soundtrack && <button type="button" ref={musicButton} aria-expanded={soundtrackOpen && queueOpen}
+      {soundtrack && <button type="button" ref={musicButton} aria-expanded={soundtrackOpen && !customList && queueOpen}
         title={soundtrack.title} aria-label={(queueOpen ? 'Replier la playlist ' : 'Ouvrir la playlist ') + soundtrack.title}
         onClick={() => { closeSceneMenus(); showMusic() }}
         className="flex min-w-0 items-center gap-2 rounded-lg border border-amber-200/25 bg-amber-200/10 px-2 py-1.5 text-sm text-amber-100">
@@ -1052,7 +1069,7 @@ async function openPosterCard(authorId, authorCharacterId) {
               <p className="truncate text-sm font-semibold text-amber-50">{soundtrack.title}</p>
               <p className="truncate text-[11px] text-white/55">Par {soundtrack.creator} · Écoute facultative</p>
             </div>
-            <button type="button" onClick={() => { sceneInfo.current.close(); setQueueOpen(true); setSoundtrackOpen(true) }} className="rounded-lg border border-amber-200/30 bg-amber-200/15 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/25">▶ Écouter</button>
+            <button type="button" onClick={() => { sceneInfo.current.close(); selectPlaylist(soundtrack) }} className="rounded-lg border border-amber-200/30 bg-amber-200/15 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/25">▶ Écouter</button>
           </>
         ) : <span className="min-w-0 flex-1 text-xs text-white/55">Aucune bande-son publique pour ce RP.</span>}
         {!activeTopic.is_archived && (activeTopic.author_id === session?.user?.id || activeTopic.created_by === session?.user?.id) && (
@@ -1067,7 +1084,7 @@ async function openPosterCard(authorId, authorCharacterId) {
   )}
 
   {/* Deux colonnes sur ordinateur, un panneau sur téléphone */}
-  <div data-music={Boolean(soundtrackOpen && soundtrack)} className={`${radio.layout} rp-scene-grid relative z-10 grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3 lg:grid-cols-[minmax(280px,38%)_minmax(0,1fr)]`}>
+  <div data-music={Boolean(soundtrackOpen && playingList && !reading)} className={`${radio.layout} rp-scene-grid relative z-10 grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3 lg:grid-cols-[minmax(280px,38%)_minmax(0,1fr)]`}>
 
 
         {/* -------- ÉDITEUR -------- */}
@@ -1166,7 +1183,7 @@ style={{
                   ) : (
                     <>
                       <div
-                        className="rp-body prose prose-invert min-w-0 max-w-none cursor-zoom-in break-words prose-headings:mt-4 prose-p:my-2 prose-li:my-1 prose-img:rounded-lg prose-hr:border-white/20"
+                        lang="fr" className="rp-body prose prose-invert min-w-0 max-w-none cursor-zoom-in break-words prose-headings:mt-4 prose-p:my-2 prose-li:my-1 prose-img:rounded-lg prose-hr:border-white/20"
                         onClick={event => {
                           if (event.target.closest('a, button, input, select, textarea, iframe, video, audio, [contenteditable], [role="button"]')) return
                           if (window.getSelection()?.toString()) return
@@ -1204,28 +1221,33 @@ style={{
             </div>}
           </div>
         </section>
-        {soundtrackOpen && soundtrack && (
-          <aside className={radio.dock} aria-label="Lecteur de bande-son RP">
+        {(reading || (soundtrackOpen && playingList)) && (
+          <ReaderSurface reading={reading} theme={theme} palette={styles.readerPalette} dockClass={radio.surface}
+            onClose={closePostReader}>
+            {reading && (
+  <RpPostReader key={reader.postId} themeControls={themeControls} soundtrack={soundtrack} playingId={soundtrackOpen ? playingList?.id : null}
+    onPlaylist={selectPlaylist} hasPlayer={Boolean(soundtrackOpen && playingList)} title={activeTopic?.title} initialPosts={reader.posts}
+    startPostId={reader.postId} hasPrevious={reader.hasPrevious} hasNext={reader.hasNext}
+    loadPosts={(direction, boundary) => loadReaderPosts(reader.topicId, direction, boundary)}
+    renderByline={post => <PostHeader knownAuthor={participantsIndex[post.topic_id]?.find(person => person.id === post.author_character_id)} authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
+    accountId={session.user.id} markerKey={markerKey} initialFraction={reader.fraction} />
+            )}
+        {soundtrackOpen && playingList && (
+          <aside key="rp-music" className={reading ? radio.readingDock : radio.dock} aria-label="Lecteur de bande-son RP">
             {trackError || !soundtrackTracks.length ? (
               <div className="flex items-center justify-between gap-2 p-3 text-xs">
                 <span role="status">{trackError || (tracksLoading ? 'Chargement…' : 'Aucun titre disponible.')}</span>
                 <button type="button" onClick={stopMusic}>Fermer</button>
               </div>
             ) : (
-              <YouTubePlaylistPlayer playlistId={soundtrack.id} tracks={soundtrackTracks}
-                dock={{ title: soundtrack.title, open: queueOpen, toggle: () => setQueueOpen(v => !v), stop: stopMusic }} />
+              <YouTubePlaylistPlayer playlistId={playingList.id} tracks={soundtrackTracks}
+                dock={{ title: playingList.title, open: queueOpen, toggle: () => setQueueOpen(v => !v), stop: stopMusic }} />
             )}
           </aside>
         )}
+          </ReaderSurface>
+        )}
       </div>
-
-{reader && reader.topicId === activeTopic?.id && (
-  <RpPostReader key={reader.postId} theme={theme} themeControls={themeControls} palette={styles.readerPalette} title={activeTopic?.title} initialPosts={reader.posts}
-    startPostId={reader.postId} hasPrevious={reader.hasPrevious} hasNext={reader.hasNext}
-    loadPosts={(direction, boundary) => loadReaderPosts(reader.topicId, direction, boundary)}
-    renderByline={post => <PostHeader knownAuthor={participantsIndex[post.topic_id]?.find(person => person.id === post.author_character_id)} authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
-    accountId={session.user.id} markerKey={markerKey} initialFraction={reader.fraction} onClose={closePostReader} />
-)}
 
 {viewer && (
   <ProfileModal viewer={viewer} onClose={() => setViewer(null)} />
@@ -1254,9 +1276,19 @@ style={{
 
 
 <style jsx global>{`
+  .rp-posts .rp-body, .rp-preview {
+    text-align: justify;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    hyphenate-limit-chars: 6 3 3;
+  }
+  .rp-posts .rp-body :is(pre, code), .rp-preview :is(pre, code) {
+    text-align: start;
+    hyphens: none;
+  }
   .rp-posts .rp-body {
     color: #f3e8d7;
-    line-height: 1.85;
+    line-height: 1.65;
     overflow-wrap: anywhere;
   }
 
@@ -1273,7 +1305,7 @@ style={{
 
   .rp-preview {
     color: #f4e7d2;
-    line-height: 1.85;
+    line-height: 1.65;
     overflow-wrap: anywhere;
   }
 

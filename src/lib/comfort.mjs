@@ -23,8 +23,10 @@ export function keep(key, value, temporary = false) {
 export function readerOptions(value) {
   return {
     size: [17,19,21,23,25,27].includes(value?.size) ? value.size : 19,
-    width: [43,55,68].includes(value?.width) ? value.width : 55,
-    spacing: [1.55,1.85,2.15].includes(value?.spacing) ? value.spacing : 1.85,
+    width: [43,48,55,68].includes(value?.width) ? value.width : 48,
+    spacing: [1.55,1.65,1.85,2.15].includes(value?.spacing) ? value.spacing : 1.65,
+    font: value?.font === 'sans' ? 'sans' : 'serif',
+    align: value?.align === 'left' ? 'left' : 'justify',
   }
 }
 
