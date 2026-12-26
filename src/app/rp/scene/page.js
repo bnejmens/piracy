@@ -5,6 +5,7 @@ import { activeCharacter as resolveActive, characterDraftKey } from '@/lib/chara
 
 import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react'
 import styles from './writer.module.css'
+import radio from '@/components/offrecords/soundtrack.module.css'
 import { useRouter } from 'next/navigation'
 import { formatPost, sanitizePost } from './postContent'
 import { keep, recall, scopedKey } from '@/lib/comfort.mjs'
@@ -206,7 +207,23 @@ export default function RPPage() {
     }
   }
   const [soundtrack, setSoundtrack] = useState(null)
+  // Closing the track list must not unmount the YouTube iframe.
   const [soundtrackOpen, setSoundtrackOpen] = useState(false)
+  const [queueOpen, setQueueOpen] = useState(false)
+  const [trackError, setTrackError] = useState('')
+  const [tracksLoading, setTracksLoading] = useState(false)
+  const musicButton = useRef(null)
+  function showMusic() {
+    setQueueOpen(!soundtrackOpen || !queueOpen)
+    setSoundtrackOpen(true)
+  }
+  function stopMusic() {
+    setQueueOpen(false)
+    setSoundtrackOpen(false)
+    setSoundtrackTracks([])
+    setTrackError('')
+    musicButton.current?.focus({ preventScroll: true })
+  }
   const [soundtrackTracks, setSoundtrackTracks] = useState([])
   const [soundtrackChoices, setSoundtrackChoices] = useState([])
   const [soundtrackEditorOpen, setSoundtrackEditorOpen] = useState(false)
@@ -285,6 +302,8 @@ async function openPosterCard(authorId, authorCharacterId) {
     setSoundtrack(null)
     setSoundtrackTracks([])
     setSoundtrackOpen(false)
+    setQueueOpen(false)
+    setTrackError('')
     const id = activeTopic?.soundtrack_playlist_id
     if (!id) return
     supabase.from('off_playlists')
@@ -312,13 +331,16 @@ async function openPosterCard(authorId, authorCharacterId) {
   useEffect(() => {
     if (!soundtrackOpen || !soundtrack?.id) return
     let cancelled = false
+    setTracksLoading(true)
+    setTrackError('')
     supabase.from('off_tracks')
       .select('id,video_id,title,created_at')
       .eq('playlist_id', soundtrack.id)
       .order('created_at', { ascending: true })
       .then(({ data, error }) => {
         if (cancelled) return
-        if (error) setSoundtrackError(error.message)
+        setTracksLoading(false)
+        if (error) setTrackError(error.message)
         setSoundtrackTracks(data || [])
       })
     return () => { cancelled = true }
@@ -845,8 +867,9 @@ async function openPosterCard(authorId, authorCharacterId) {
         className="ml-auto shrink-0 rounded-lg px-2 py-2 text-xs text-amber-50 hover:bg-white/10 sm:text-sm">
         Infos <span className="hidden sm:inline">· {participants.length} participant{participants.length > 1 ? 's' : ''}</span>
       </button>}
-      {soundtrack && <button type="button" title={'Écouter ' + soundtrack.title} aria-label={'Écouter ' + soundtrack.title}
-        onClick={() => { closeSceneMenus(); setSoundtrackError(''); setSoundtrackOpen(true) }}
+      {soundtrack && <button type="button" ref={musicButton} aria-expanded={soundtrackOpen && queueOpen}
+        title={soundtrack.title} aria-label={(queueOpen ? 'Replier la playlist ' : 'Ouvrir la playlist ') + soundtrack.title}
+        onClick={() => { closeSceneMenus(); showMusic() }}
         className="flex min-w-0 items-center gap-2 rounded-lg border border-amber-200/25 bg-amber-200/10 px-2 py-1.5 text-sm text-amber-100">
         ♫ <span className="hidden max-w-[9rem] truncate sm:block">{soundtrack.title}</span>
       </button>}
@@ -1029,7 +1052,7 @@ async function openPosterCard(authorId, authorCharacterId) {
               <p className="truncate text-sm font-semibold text-amber-50">{soundtrack.title}</p>
               <p className="truncate text-[11px] text-white/55">Par {soundtrack.creator} · Écoute facultative</p>
             </div>
-            <button type="button" onClick={() => { sceneInfo.current.close(); setSoundtrackError(''); setSoundtrackOpen(true) }} className="rounded-lg border border-amber-200/30 bg-amber-200/15 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/25">▶ Écouter</button>
+            <button type="button" onClick={() => { sceneInfo.current.close(); setQueueOpen(true); setSoundtrackOpen(true) }} className="rounded-lg border border-amber-200/30 bg-amber-200/15 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/25">▶ Écouter</button>
           </>
         ) : <span className="min-w-0 flex-1 text-xs text-white/55">Aucune bande-son publique pour ce RP.</span>}
         {!activeTopic.is_archived && (activeTopic.author_id === session?.user?.id || activeTopic.created_by === session?.user?.id) && (
@@ -1044,7 +1067,7 @@ async function openPosterCard(authorId, authorCharacterId) {
   )}
 
   {/* Deux colonnes sur ordinateur, un panneau sur téléphone */}
-  <div className="rp-scene-grid relative z-10 grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3 lg:grid-cols-[minmax(280px,38%)_minmax(0,1fr)]">
+  <div data-music={Boolean(soundtrackOpen && soundtrack)} className={`${radio.layout} rp-scene-grid relative z-10 grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3 lg:grid-cols-[minmax(280px,38%)_minmax(0,1fr)]`}>
 
 
         {/* -------- ÉDITEUR -------- */}
@@ -1065,7 +1088,7 @@ style={{
         
 {/* -------- POSTS -------- */}
 <section
-  className={`rp-posts isolate relative rounded-2xl border border-amber-200/20 overflow-hidden flex-col min-w-0 min-h-0 ${
+  className={`${radio.posts} rp-posts isolate relative rounded-2xl border border-amber-200/20 overflow-hidden flex-col min-w-0 min-h-0 ${
     mobilePane === 'read' ? 'flex' : 'hidden'
   } lg:flex`}
   style={{
@@ -1181,6 +1204,19 @@ style={{
             </div>}
           </div>
         </section>
+        {soundtrackOpen && soundtrack && (
+          <aside className={radio.dock} aria-label="Lecteur de bande-son RP">
+            {trackError || !soundtrackTracks.length ? (
+              <div className="flex items-center justify-between gap-2 p-3 text-xs">
+                <span role="status">{trackError || (tracksLoading ? 'Chargement…' : 'Aucun titre disponible.')}</span>
+                <button type="button" onClick={stopMusic}>Fermer</button>
+              </div>
+            ) : (
+              <YouTubePlaylistPlayer playlistId={soundtrack.id} tracks={soundtrackTracks}
+                dock={{ title: soundtrack.title, open: queueOpen, toggle: () => setQueueOpen(v => !v), stop: stopMusic }} />
+            )}
+          </aside>
+        )}
       </div>
 
 {reader && reader.topicId === activeTopic?.id && (
@@ -1193,19 +1229,6 @@ style={{
 
 {viewer && (
   <ProfileModal viewer={viewer} onClose={() => setViewer(null)} />
-)}
-
-{/* Lecteur YouTube vidéo visible, à fermer librement pour reprendre toute la place. */}
-{soundtrackOpen && soundtrack && (
-  <aside aria-label="Lecteur de bande-son RP" className="fixed bottom-3 right-3 z-50 max-h-[80dvh] w-[min(94vw,430px)] overflow-y-auto overscroll-contain rounded-2xl border border-amber-200/35 bg-[#211729] p-3 text-amber-50 shadow-2xl sm:bottom-5 sm:right-5">
-    <div className="mb-2 flex min-w-0 items-center justify-between gap-3">
-      <p className="min-w-0 truncate font-serif text-sm text-amber-100">Bande-son : {soundtrack.title}</p>
-      <button type="button" onClick={() => setSoundtrackOpen(false)} aria-label="Fermer le lecteur" className="shrink-0 rounded-full border border-white/20 px-3 py-1 text-sm">×</button>
-    </div>
-    {soundtrackError && <p role="alert" className="mb-2 text-xs text-rose-200">{soundtrackError}</p>}
-    <YouTubePlaylistPlayer playlistId={soundtrack.id} tracks={soundtrackTracks} />
-    <p className="mt-2 text-[11px] text-white/45">Cette fenêtre reste visible pendant l’écriture. La fermer arrête la musique.</p>
-  </aside>
 )}
 
 {soundtrackEditorOpen && (

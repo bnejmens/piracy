@@ -1,5 +1,6 @@
 'use client'
 
+import radio from './soundtrack.module.css'
 import { useEffect, useRef, useState } from 'react'
 
 // Le lecteur YouTube reste visible : une vidéo intégrée ne doit pas être
@@ -89,13 +90,13 @@ function createQueue(ids, load) {
   }
 }
 
-export default function YouTubePlaylistPlayer({ playlistId, tracks }) {
+export default function YouTubePlaylistPlayer({ playlistId, tracks, dock }) {
   const playable = tracks.filter(track => track.video_id)
   const key = playable.map(track => track.video_id).join('|')
-  return <Playlist key={playlistId + ':' + key} tracks={playable} videoKey={key} />
+  return <Playlist key={playlistId + ':' + key} tracks={playable} videoKey={key} dock={dock} />
 }
 
-function Playlist({ tracks, videoKey }) {
+function Playlist({ tracks, videoKey, dock }) {
   const hostRef = useRef(null)
   const playerRef = useRef(null)
   const queueRef = useRef(null)
@@ -103,6 +104,8 @@ function Playlist({ tracks, videoKey }) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [shuffle, setShuffle] = useState(false)
   const [error, setError] = useState('')
+  const [isPlaying, setIsPlaying] = useState(false)
+  const toggleRef = useRef(null)
   const current = tracks[currentIndex]
 
   useEffect(() => {
@@ -138,6 +141,7 @@ function Playlist({ tracks, videoKey }) {
           },
           onStateChange: event => {
             if (!mounted) return
+            if (event.data !== YT.PlayerState.BUFFERING) setIsPlaying(event.data === YT.PlayerState.PLAYING)
             if (event.data === YT.PlayerState.PLAYING) {
               playing = true
               setError('')
@@ -151,6 +155,7 @@ function Playlist({ tracks, videoKey }) {
           },
           onError: () => {
             playing = false
+            if (mounted) setIsPlaying(false)
             if (mounted) setError('Cette vidéo ne peut pas être lue ici. Essaie le titre suivant.')
           },
         },
@@ -169,6 +174,77 @@ function Playlist({ tracks, videoKey }) {
   const toggleShuffle = () => {
     queueRef.current?.shuffle(!shuffle)
     setShuffle(!shuffle)
+  }
+
+  const trackList = (
+    <div className="max-h-60 space-y-1 overflow-y-auto overscroll-contain">
+            {tracks.map((t, i) => (
+              <button
+                type="button"
+                aria-current={i === currentIndex ? "true" : undefined}
+                key={t.id}
+                onClick={() => queueRef.current?.select(i)}
+                disabled={!ready}
+                className={`flex w-full min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition disabled:opacity-60 ${i === currentIndex ? 'border-amber-300/35 bg-amber-200/10' : 'border-white/10 bg-white/5 hover:bg-white/10'}`}
+              >
+                <span className="shrink-0 text-amber-200">{i === currentIndex ? '♫' : '▶'}</span>
+                <span className="min-w-0 flex-1 truncate">{t.title || `Piste ${i + 1}`}</span>
+              </button>
+            ))}
+          </div>
+  )
+
+  if (dock) {
+    const name = current?.title || `Piste ${currentIndex + 1}`
+    const toggleList = () => {
+      dock.toggle()
+      toggleRef.current?.focus({ preventScroll: true })
+    }
+    return (
+      <div className={radio.player} onKeyDown={event => {
+        if (event.key === 'Escape' && dock.open) { event.preventDefault(); toggleList() }
+      }}>
+        <div ref={hostRef} className={radio.video} />
+        <div className={radio.info}>
+          <div className={radio.heading}>
+            <span title={dock.title}>{dock.title}</span>
+            <button type="button" onClick={dock.stop} title="Arrêter et retirer le lecteur" aria-label="Arrêter et retirer le lecteur">■</button>
+          </div>
+          <strong aria-live="polite" title={name}>{name}</strong>
+          {error && <small role="alert">{error}</small>}
+          <div className={radio.transport}>
+            <button type="button" disabled={!ready} aria-label="Titre précédent" onClick={() => queueRef.current?.previous()}>
+              <svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zM19 5 8 12l11 7z" /></svg>
+            </button>
+            <button type="button" disabled={!ready} aria-label={isPlaying ? 'Pause' : 'Lecture'} className={radio.play}
+              onClick={() => isPlaying ? playerRef.current?.pauseVideo() : playerRef.current?.playVideo()}>
+              <svg viewBox="0 0 24 24"><path d={isPlaying ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M6 4v16l14-8z'} /></svg>
+            </button>
+            <button type="button" disabled={!ready} aria-label="Titre suivant" onClick={() => queueRef.current?.next()}>
+              <svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5l11 7-11 7z" /></svg>
+            </button>
+          </div>
+          <div className={radio.actions}>
+            <button type="button" disabled={!ready || tracks.length < 2} onClick={toggleShuffle} aria-pressed={shuffle} title="Lecture aléatoire" aria-label="Lecture aléatoire">
+              <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" strokeWidth="2" d="M2 6h3c6 0 7 12 13 12h4m-4-4 4 4-4 4M2 18h3c6 0 7-12 13-12h4m-4-4 4 4-4 4" /></svg>
+            </button>
+            <button type="button" ref={toggleRef} onClick={toggleList} aria-expanded={dock.open} aria-label={dock.open ? 'Replier la playlist' : 'Ouvrir la playlist'}>
+              <svg viewBox="0 0 24 24"><path d="M2 5h20v2H2zM2 11h20v2H2zM2 17h13v2H2z" /></svg>
+              <span>{currentIndex + 1}/{tracks.length}</span>
+            </button>
+          </div>
+        </div>
+        {dock.open && (
+          <section className={radio.queue} aria-label="Liste des morceaux">
+            <div className={radio.heading}>
+              <span>{dock.title}</span>
+              <button type="button" onClick={toggleList} aria-label="Replier la liste sans interrompre la musique">Replier ⌄</button>
+            </div>
+            {trackList}
+          </section>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -203,20 +279,7 @@ function Playlist({ tracks, videoKey }) {
             </button>
             <span className="min-w-0 flex-1 truncate text-xs text-white/65">{current?.title || `Piste ${currentIndex + 1}`}</span>
           </div>
-          <div className="max-h-60 space-y-1 overflow-y-auto overscroll-contain">
-            {tracks.map((t, i) => (
-              <button
-                type="button"
-                key={t.id}
-                onClick={() => queueRef.current?.select(i)}
-                disabled={!ready}
-                className={`flex w-full min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition disabled:opacity-60 ${i === currentIndex ? 'border-amber-300/35 bg-amber-200/10' : 'border-white/10 bg-white/5 hover:bg-white/10'}`}
-              >
-                <span className="shrink-0 text-amber-200">{i === currentIndex ? '♫' : '▶'}</span>
-                <span className="min-w-0 flex-1 truncate">{t.title || `Piste ${i + 1}`}</span>
-              </button>
-            ))}
-          </div>
+          {trackList}
         </>
       )}
       <p className="text-[11px] leading-relaxed text-white/45">
