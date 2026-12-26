@@ -14,7 +14,7 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: '/:path+',
+        source: '/:path((?!(?:wiki(?:/fiche/[a-z0-9-]+)?|univers|personnages|reglement|fonctionnement|rejoindre|robots[.]txt|sitemap[.]xml)/?$).+)',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
       },
     ]

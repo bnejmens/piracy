@@ -55,7 +55,7 @@ export default function HomePage({ alternate = false }) {
         return
       }
       if (!error && data.session) router.replace('/dashboard')
-      else setMode('login')
+      else setMode(window.location.hash === '#inscription' ? 'signup' : 'login')
     }
     init().catch(() => { if (active) setMode('login') })
     return () => { active = false; clearTimeout(timer); subscription.unsubscribe() }
@@ -133,6 +133,11 @@ export default function HomePage({ alternate = false }) {
 
           <div className="p-4 text-slate-100 sm:p-8">
             <AlwaysLoginHeading centered={alternate} />
+            <nav aria-label="Découvrir Always" className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-amber-100">
+              <a className="hover:underline" href="/wiki">Wiki &amp; Lore</a>
+              <a className="hover:underline" href="/univers">Univers</a>
+              <a className="hover:underline" href="/rejoindre">Premiers pas</a>
+            </nav>
             {mode === 'checking' ? <p role="status">Vérification de la connexion…</p>
               : mode === 'sent' || mode === 'done' ? (
                 <div className="space-y-5 text-center" role="status">

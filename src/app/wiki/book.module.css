@@ -1,0 +1,37 @@
+.book {
+  min-height:100dvh;
+  background:linear-gradient(#130e1bd9,#191122ec),url('/images/wiki-forest-bg.webp') center/cover fixed;
+  color:#f0e9ed;
+  padding-bottom:4rem;
+  overflow-wrap:anywhere;
+}
+.book header {background:#100c15ed;border-bottom:1px solid #edcd8c40}
+.book nav {display:flex;flex-wrap:wrap;align-items:center;gap:.65rem 1.25rem;font-size:.92rem}
+.book header nav {max-width:76rem;margin:auto;padding:1rem clamp(1rem,4vw,3rem)}
+.book a {color:#edd29b;text-underline-offset:4px}
+.book a:hover,.book p a {text-decoration:underline}
+.book a:focus-visible {outline:2px solid #edd29b;outline-offset:3px}
+.book .brand {font:1.55rem Georgia,serif;margin-right:auto;white-space:nowrap}
+.sheet {max-width:72rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
+.book h1,.book h2 {font-family:Georgia,serif;color:#fff0cd;line-height:1.16;text-wrap:balance}
+.book h1 {font-size:clamp(2rem,5vw,3.3rem);margin:.65rem 0 1.35rem}
+.book h2 {font-size:clamp(1.45rem,3vw,1.9rem);margin:2rem 0 .85rem}
+.book small {display:block;color:#d9bdc9;letter-spacing:.04em;font-size:.8rem;margin-bottom:.3rem}
+.book article {max-width:52rem;margin:1.4rem auto 3rem;background:#241c2dea;padding:clamp(1.1rem,4vw,3.5rem);border:1px solid #efd49a44;box-shadow:0 12px 50px #10091466;border-radius:1.2rem}
+.book p,.prose {font:1.12rem/1.72 Georgia,serif}
+.book .lead {color:#e6c6d6;font-size:1.24rem}
+.prose {white-space:pre-wrap;display:flow-root;margin-top:1.5rem}
+.portrait {float:left;width:min(36%,16rem);max-height:24rem;object-fit:contain;border-radius:.85rem;margin:.5rem 1.6rem 1rem 0}
+.tabs {margin:1.4rem 0}
+.tabs a,.book .action {border:1px solid #efd49a66;border-radius:.7rem;background:#ebc88014;padding:.6rem 1rem}
+.book .action {display:inline-block;margin-top:1.6rem;background:#efd49a;color:#291c30;font-weight:600}
+.shelf {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.8rem}
+.shelf a {display:flex;align-items:center;gap:.9rem;border-radius:.85rem;padding:.7rem;background:#30263bef;border:1px solid #d5b6d02e;color:#fff2dc}
+.shelf a:hover {background:#42344e;border-color:#efd49a88;text-decoration:none}
+.shelf img,.shelf span {width:60px;height:78px;border-radius:.45rem;object-fit:cover;flex:none}
+.shelf span {display:grid;place-items:center;background:#20182c;color:#edd29b;font-size:1.8rem}
+@media(max-width:600px){
+  .book .brand {width:100%}
+  .portrait {float:none;display:block;width:auto;max-width:100%;margin:0 auto 1.5rem}
+  .book p,.prose {font-size:1.05rem}
+}
