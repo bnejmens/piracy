@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { pathFor } from './catalog'
 import { displayExternalImage } from '@/lib/displayExternalImage'
 import { guides } from './guides'
@@ -6,10 +7,10 @@ import styles from './book.module.css'
 export function Book({ children }) {
   return <main className={styles.book}>
     <header><nav aria-label="Navigation publique">
-      <a href="/" className={styles.brand}>⭒ Always ⭒</a>
+      <Link href="/" className={styles.brand}>⭒ Always ⭒</Link>
       <a href="/wiki">Wiki &amp; Lore</a>
       {Object.entries(guides).map(([key,g]) => <a key={key} href={'/'+key}>{g.label}</a>)}
-      <a href="/">Connexion</a>
+      <Link href="/">Connexion</Link>
     </nav></header>
     <div className={styles.sheet}>{children}</div>
   </main>
