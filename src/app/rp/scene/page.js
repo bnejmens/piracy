@@ -9,6 +9,7 @@ import radio from '@/components/offrecords/soundtrack.module.css'
 import { useRouter } from 'next/navigation'
 import { formatPost, sanitizePost } from './postContent'
 import { keep, recall, scopedKey } from '@/lib/comfort.mjs'
+import { musicPanel, PlaylistPicker } from './WritingMusic'
 import SceneWriter from './SceneWriter'
 import PostHeader from './PostHeader'
 import ProfileModal from './ProfileModal'
@@ -78,6 +79,11 @@ export default function RPPage() {
     return () => observer.disconnect()
   }, [postPage])
 
+  const [readerMusic, setReaderMusic] = useState(false)
+  function foldReaderMusic() {
+    setReaderMusic(false)
+    document.getElementById('reader-audio-toggle')?.focus({ preventScroll: true })
+  }
   const [reader, setReader] = useState(null)
   const markerKey = scopedKey('passage',session?.user?.id,postAsCharId,activeTopic?.id)
   const [savedPlace,setSavedPlace] = useState(null)
@@ -87,6 +93,7 @@ export default function RPPage() {
     resumeToken.current++
     setResuming(false)
     setSavedPlace({key:markerKey,value:recall(markerKey)})
+    setReaderMusic(false)
     setReader(null)
   },[markerKey])
   async function resumeReading(event) {
@@ -154,6 +161,7 @@ export default function RPPage() {
 
   function closePostReader() {
     setSavedPlace({key:markerKey,value:recall(markerKey)})
+    setReaderMusic(false)
     setReader(null)
     readerTrigger.current?.focus({ preventScroll: true })
   }
@@ -219,7 +227,7 @@ export default function RPPage() {
       setTrackError('')
     }
     setCustomList(list.id === soundtrack?.id ? null : list)
-    setQueueOpen(true)
+    setQueueOpen(!reading)
     setSoundtrackOpen(true)
   }
   const [queueOpen, setQueueOpen] = useState(false)
@@ -1225,24 +1233,27 @@ style={{
           <ReaderSurface reading={reading} theme={theme} palette={styles.readerPalette} dockClass={radio.surface}
             onClose={closePostReader}>
             {reading && (
-  <RpPostReader key={reader.postId} themeControls={themeControls} soundtrack={soundtrack} playingId={soundtrackOpen ? playingList?.id : null}
-    onPlaylist={selectPlaylist} hasPlayer={Boolean(soundtrackOpen && playingList)} title={activeTopic?.title} initialPosts={reader.posts}
+  <RpPostReader key={reader.postId} themeControls={themeControls} musicOpen={readerMusic}
+    openMusic={() => setReaderMusic(true)} foldMusic={foldReaderMusic} title={activeTopic?.title} initialPosts={reader.posts}
     startPostId={reader.postId} hasPrevious={reader.hasPrevious} hasNext={reader.hasNext}
     loadPosts={(direction, boundary) => loadReaderPosts(reader.topicId, direction, boundary)}
     renderByline={post => <PostHeader knownAuthor={participantsIndex[post.topic_id]?.find(person => person.id === post.author_character_id)} authorCharacterId={post.author_character_id} createdAt={post.created_at} />}
     accountId={session.user.id} markerKey={markerKey} initialFraction={reader.fraction} />
             )}
-        {soundtrackOpen && playingList && (
-          <aside key="rp-music" className={reading ? radio.readingDock : radio.dock} aria-label="Lecteur de bande-son RP">
-            {trackError || !soundtrackTracks.length ? (
+        {(readerMusic || (soundtrackOpen && playingList)) && (
+          <aside key="rp-music" hidden={reading && !readerMusic}
+            className={reading ? musicPanel + ' ' + radio.readingDock : radio.dock} aria-label="Lecteur de bande-son RP">
+            {reading && <PlaylistPicker id="reading-playlist" soundtrackId={soundtrack?.id}
+              selected={soundtrackOpen ? playingList?.id : null} onSelect={selectPlaylist} onClose={foldReaderMusic} />}
+            {soundtrackOpen && playingList && (trackError || !soundtrackTracks.length ? (
               <div className="flex items-center justify-between gap-2 p-3 text-xs">
                 <span role="status">{trackError || (tracksLoading ? 'Chargement…' : 'Aucun titre disponible.')}</span>
-                <button type="button" onClick={stopMusic}>Fermer</button>
+                {!reading && <button type="button" onClick={stopMusic}>Fermer</button>}
               </div>
             ) : (
               <YouTubePlaylistPlayer playlistId={playingList.id} tracks={soundtrackTracks}
-                dock={{ title: playingList.title, open: queueOpen, toggle: () => setQueueOpen(v => !v), stop: stopMusic }} />
-            )}
+                dock={reading ? undefined : { title: playingList.title, open: queueOpen, toggle: () => setQueueOpen(v => !v), stop: stopMusic }} />
+            ))}
           </aside>
         )}
           </ReaderSurface>

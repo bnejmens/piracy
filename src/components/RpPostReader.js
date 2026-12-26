@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { currentPassage, keep, recall, readerOptions } from '@/lib/comfort.mjs'
 import { useAudio } from './audio/AudioProvider'
-import { supabase } from '@/lib/supabaseClient'
 import styles from './RpPostReader.module.css'
 
 // The same dialog hosts the non-modal scene player and the modal reader.
@@ -28,39 +27,11 @@ export function ReaderSurface({ reading, theme, palette, dockClass, onClose, chi
   )
 }
 
-function PlaylistChoices({ soundtrack, playingId, onPick }) {
-  const [lists, setLists] = useState(null)
-  const [error, setError] = useState(false)
-  useEffect(() => {
-    let cancelled = false
-    supabase.from('off_playlists').select('id,title,is_public').order('title').limit(300)
-      .then(({ data, error }) => {
-        if (cancelled) return
-        setError(Boolean(error))
-        setLists(data || [])
-      })
-    return () => { cancelled = true }
-  }, [])
-  const choice = list => (
-    <button key={list.id} type="button" aria-current={list.id === playingId}
-      onClick={() => onPick(list)}>
-      {list.id === playingId && '♫ '}{list.title}
-      {list.id === soundtrack?.id ? ' · Bande-son du RP' : list.is_public === false ? ' · Privée' : ''}
-    </button>
-  )
-  return <>
-    {soundtrack && choice(soundtrack)}
-    {lists === null ? <p>Chargement…</p> : error ? <p role="alert">Playlists indisponibles.</p> :
-      !lists.length && !soundtrack ? <p>Aucune playlist disponible.</p> :
-      lists.filter(list => list.id !== soundtrack?.id).map(choice)}
-  </>
-}
-
-export default function RpPostReader({ themeControls, soundtrack, playingId, onPlaylist, hasPlayer, title, initialPosts, startPostId, hasPrevious, hasNext, loadPosts, renderByline, accountId, markerKey, initialFraction = 0 }) {
+export default function RpPostReader({ themeControls, musicOpen, openMusic, foldMusic, title, initialPosts, startPostId, hasPrevious, hasNext, loadPosts, renderByline, accountId, markerKey, initialFraction = 0 }) {
   const prefKey = 'always:reader-options:'+accountId
   const [prefs,setPrefs] = useState(()=>readerOptions(recall(prefKey)))
   const [settings,setSettings] = useState(false)
-  const [audioMenu, setAudioMenu] = useState(null)
+  const [audioMenu, setAudioMenu] = useState(false)
   const { setIsOpen } = useAudio()
   const audioRef = useRef(null)
   const audioButton = useRef(null)
@@ -68,7 +39,7 @@ export default function RpPostReader({ themeControls, soundtrack, playingId, onP
   useEffect(() => {
     if (!audioMenu) return
     const dismiss = event => {
-      if (!audioRef.current?.contains(event.target)) setAudioMenu(null)
+      if (!audioRef.current?.contains(event.target)) setAudioMenu(false)
     }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('focusin', dismiss)
@@ -186,7 +157,7 @@ export default function RpPostReader({ themeControls, soundtrack, playingId, onP
     const root = scrollRef.current
     const item = [...root.querySelectorAll('article[data-passage]')].find(el=>el.dataset.passage===anchor.id)
     if (item) root.scrollTop = item.offsetTop + item.offsetHeight*anchor.fraction - 20
-  },[prefs,settings,hasPlayer])
+  },[prefs,settings])
 
   useEffect(()=>{
     const root = scrollRef.current
@@ -209,8 +180,11 @@ export default function RpPostReader({ themeControls, soundtrack, playingId, onP
     function cancel(event) {
       if (audioMenu) {
         event.preventDefault()
-        setAudioMenu(null)
+        setAudioMenu(false)
         audioButton.current?.focus()
+      } else if (musicOpen) {
+        event.preventDefault()
+        foldMusic()
       } else if (settings) {
         event.preventDefault()
         setSettings(false)
@@ -218,7 +192,7 @@ export default function RpPostReader({ themeControls, soundtrack, playingId, onP
     }
     dialog.addEventListener('cancel', cancel)
     return () => dialog.removeEventListener('cancel', cancel)
-  }, [audioMenu, settings, remember])
+  }, [audioMenu, musicOpen, foldMusic, settings, remember])
 
   return (
     <div className={styles.pages}>
@@ -234,27 +208,18 @@ export default function RpPostReader({ themeControls, soundtrack, playingId, onP
             <button type="button" aria-label="Réglages de lecture" title="Police, interligne, largeur et alignement" aria-expanded={settings} onClick={()=>{layoutAnchor.current=currentPassage(scrollRef.current);setSettings(!settings)}}>Aa</button>
             <div className={styles.ambience} ref={audioRef}>
               <button id="reader-audio-toggle" type="button" ref={audioButton} title="Ambiance sonore et playlists"
-                aria-label="Ambiance sonore et playlists" aria-expanded={Boolean(audioMenu)}
-                onClick={() => setAudioMenu(audioMenu ? null : 'choose')}>♫</button>
+                aria-label="Ambiance sonore et playlists" aria-expanded={Boolean(audioMenu || musicOpen)}
+                onClick={() => musicOpen ? foldMusic() : setAudioMenu(!audioMenu)}>♫</button>
               {audioMenu && <div className={styles.soundMenu}>
-                {audioMenu === 'choose' ? <>
-                  <button type="button" onClick={() => { setAudioMenu(null); audioButton.current.focus(); setIsOpen(true) }}>Ambiance sonore</button>
-                  <button type="button" onClick={() => { audioButton.current.focus(); setAudioMenu('lists') }}>Playlists</button>
-                </> : <>
-                  <button type="button" onClick={() => setAudioMenu('choose')}>← Playlists</button>
-                  <PlaylistChoices soundtrack={soundtrack} playingId={playingId} onPick={list => {
-                    if (!hasPlayer) layoutAnchor.current = currentPassage(scrollRef.current)
-                    onPlaylist(list)
-                    setAudioMenu(null)
-                    audioButton.current.focus()
-                  }} />
-                </>}
+                <button type="button" onClick={() => { setAudioMenu(false); audioButton.current.focus(); setIsOpen(true) }}>Ambiance sonore</button>
+                <button type="button" onClick={() => { setAudioMenu(false); audioButton.current.focus(); openMusic() }}>Playlists</button>
               </div>}
             </div>
             <button ref={closeRef} type="button" onClick={() => {remember();dialogRef.current.close()}}>Fermer</button>
           </div>
         </div>
       </div>
+      <div className={styles.body}>
       {settings && <div className={styles.settings}>
         <label>Police <select value={prefs.font} onChange={e=>change({font:e.target.value})}>
           <option value="serif">Georgia</option><option value="sans">Sans empattement</option>
@@ -279,6 +244,7 @@ export default function RpPostReader({ themeControls, soundtrack, playingId, onP
           </article>
         ))}
         {pageControl('next', nextRef)}
+      </div>
       </div>
     </div>
   )

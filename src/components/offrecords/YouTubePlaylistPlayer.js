@@ -3,8 +3,6 @@
 import radio from './soundtrack.module.css'
 import { useEffect, useRef, useState } from 'react'
 
-// Le lecteur YouTube reste visible : une vidéo intégrée ne doit pas être
-// transformée en lecteur audio dissimulé ni démarrer sans action du joueur.
 let youtubeAPIPromise = null
 
 function getYouTubeAPI() {
@@ -194,6 +192,13 @@ function Playlist({ tracks, videoKey, dock }) {
           </div>
   )
 
+  // Keep the keyed video and its iframe mounted across scene/reader transitions.
+  const video = tracks.length ? (
+    <div key="video" className={dock ? radio.video : 'aspect-video min-h-[200px] min-w-0 overflow-hidden rounded-lg border border-amber-200/15 bg-black'}>
+      <div ref={hostRef} className="h-full w-full" />
+    </div>
+  ) : null
+
   if (dock) {
     const name = current?.title || `Piste ${currentIndex + 1}`
     const toggleList = () => {
@@ -201,10 +206,10 @@ function Playlist({ tracks, videoKey, dock }) {
       toggleRef.current?.focus({ preventScroll: true })
     }
     return (
-      <div className={radio.player} onKeyDown={event => {
+      <section className={radio.player} onKeyDown={event => {
         if (event.key === 'Escape' && dock.open) { event.preventDefault(); toggleList() }
       }}>
-        <div ref={hostRef} className={radio.video} />
+        {video}
         <div className={radio.info}>
           <div className={radio.heading}>
             <span title={dock.title}>{dock.title}</span>
@@ -243,7 +248,7 @@ function Playlist({ tracks, videoKey, dock }) {
             {trackList}
           </section>
         )}
-      </div>
+      </section>
     )
   }
 
@@ -253,15 +258,13 @@ function Playlist({ tracks, videoKey, dock }) {
         <h3 className="font-serif text-lg text-amber-100">Écouter la playlist</h3>
         <span className="text-xs text-white/50">{tracks.length} morceau{tracks.length > 1 ? 'x' : ''}</span>
       </div>
+      {video}
       {!tracks.length ? (
         <p className="rounded-lg border border-white/10 bg-black/15 p-4 text-sm text-white/55">
           Aucun titre ajouté à cette playlist.
         </p>
       ) : (
         <>
-          <div className="aspect-video min-w-0 overflow-hidden rounded-lg border border-amber-200/15 bg-black">
-            <div ref={hostRef} className="h-full w-full" />
-          </div>
           {error && <p role="alert" className="text-xs text-rose-200">{error}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => queueRef.current?.previous()} disabled={!ready} aria-label="Titre précédent" className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm disabled:opacity-40">⏮</button>

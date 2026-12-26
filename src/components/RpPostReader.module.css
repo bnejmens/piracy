@@ -14,8 +14,8 @@
 }
 
 .reader[open] {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
 }
 
 .reader::backdrop {
@@ -23,6 +23,8 @@
 }
 
 .toolbar {
+  position: relative;
+  z-index: 4;
   flex: none;
   border-bottom: 1px solid var(--edge);
   background: var(--paper);
@@ -166,7 +168,9 @@
   .settings {font-size:12px;gap:5px}
 }
 
-.pages {
+.pages { display: contents; }
+.body {
+  width: 100%;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -202,12 +206,6 @@
   box-shadow: 0 12px 36px #160e2338;
 }
 .ambience .soundMenu button { text-align: left; padding: 8px 12px; font-size: 14px; height: auto; overflow-wrap: anywhere; }
-.soundMenu [aria-current=true] { border-color: var(--action); color: var(--action); }
-@media (min-width: 1024px), (min-width: 580px) and (max-height: 540px) {
-  .reader[open] { flex-direction: row; }
-  .reader:has(aside) .page { padding: clamp(1rem, 3vw, 2.5rem); }
-  .reader:has(aside) .scroll { padding-inline: 12px; }
-}
 @media (max-width: 540px) {
   .soundMenu { right: -42px; }
 }
