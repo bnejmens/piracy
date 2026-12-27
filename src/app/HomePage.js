@@ -134,10 +134,13 @@ export default function HomePage({ alternate = false }) {
 
           <div className="p-4 text-slate-100 sm:p-8">
             <AlwaysLoginHeading centered={alternate} />
-            <nav aria-label="Découvrir Always" className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-amber-100">
+            <nav aria-label="Découvrir Always" className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-amber-100 min-[400px]:flex min-[400px]:flex-wrap">
               <a className="hover:underline" href="/wiki">Wiki &amp; Lore</a>
               <a className="hover:underline" href="/univers">Univers</a>
               <a className="hover:underline" href="/rejoindre">Premiers pas</a>
+              <a className="hover:underline" href="https://discord.gg/u4TaQnaq5q" target="_blank" rel="noopener noreferrer">
+                Discord<span className="sr-only"> (nouvel onglet)</span>
+              </a>
             </nav>
             {mode === 'checking' ? <p role="status">Vérification de la connexion…</p>
               : mode === 'sent' || mode === 'done' ? (
