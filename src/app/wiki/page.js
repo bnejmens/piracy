@@ -1,4 +1,4 @@
-import { catalog, meta } from './catalog'
+import { catalog, meta, ready } from './catalog'
 import WikiSwitch from './WikiSwitch'
 import { Book, Shelf } from './PublicBook'
 import styles from './book.module.css'
@@ -6,7 +6,8 @@ import styles from './book.module.css'
 export const dynamic = 'force-dynamic'
 export const metadata = meta('/wiki','Wiki Harry Potter et lore du forum','Explore les personnages, les lieux, les créatures et les règles du forum RP Always, de Poudlard à Londres en 2026.')
 export default async function Wiki() {
-  const cards = await catalog()
+  // Même sélection que le sitemap. Le wiki membre conserve son propre catalogue.
+  const cards = (await catalog()).filter(ready)
   const categories = [...new Set(cards.map(c => c.category || 'Autres'))].sort((a,b)=>a.localeCompare(b,'fr'))
   return <WikiSwitch><Book>
     <small>Encyclopédie du forum · {cards.length} fiches</small>
