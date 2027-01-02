@@ -1,5 +1,6 @@
 // src/app/dashboard/page.js
 'use client'
+import {visitorKey} from '@/lib/visitor'
 
 import { activeCharacter as resolveActive, activateCharacter } from '@/lib/characters.mjs'
 
@@ -20,6 +21,7 @@ export default function DashboardPage() {
 
   // state
   const [profile, setProfile] = useState(null)
+  const guest=profile?.visitor===true
   const [character, setCharacter] = useState(null)
   const [myChars, setMyChars] = useState([])
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -63,12 +65,16 @@ export default function DashboardPage() {
     { key:'messages', label:'Messages', href:'/messages', icon:'/images/msg-icon.png',    ring:'ring-amber-300/80',  glow:'bg-amber-300/30'  },
     { key:'rp',       label:'RP',       href:'/rp',       icon:'/images/rp-icon.png',     ring:'ring-cyan-300/80',   glow:'bg-cyan-300/30'   },
     { key:'profile',  label:'Profil',   href:'/profile',  icon:'/images/profile-icon.png',ring:'ring-sky-300/80',    glow:'bg-sky-300/30'    },
-    { key:'lore',     label:'Lore',     href:'/wiki',     icon:'/images/lore-icon.png',   ring:'ring-violet-300/80', glow:'bg-violet-300/30' },
+    { key:'lore',     label:'Lore',     href:'/wiki?view=forum',     icon:'/images/lore-icon.png',   ring:'ring-violet-300/80', glow:'bg-violet-300/30' },
     { key:'members',  label:'Membres',  href:'/members',  icon:'/images/member-icon.png', ring:'ring-fuchsia-300/80',glow:'bg-fuchsia-300/30'},
 { key:'randomvava', label:'Random Vava', href:'/randomvava', icon:'/images/avatar-icon.png', ring:'ring-emerald-300/80', glow:'bg-emerald-300/30' },
 { key:'offrecords', label:'OffRecords', href:'/offrecords', icon:'/images/radio-icon.png', ring:'ring-rose-300/80', glow:'bg-rose-300/30' },
 
-  ]), [])
+  ].map(item=>guest?({...item,...({
+    messages:{href:'/rejoindre',label:'Premiers pas'},
+    profile:{href:'/personnages',label:'Personnages'},
+    randomvava:{href:'/personnages#scenarios',label:'Scénarios'}
+  }[item.key]||{})}):item)), [guest])
 
   const positioned = useMemo(() => {
     const N = actions.length
@@ -130,7 +136,12 @@ export default function DashboardPage() {
   useEffect(() => {
     const run = async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session) { router.push('/auth'); return }
+      if (!session) {
+      visitorKey()
+        setProfile({visitor:true,pseudo:'Visiteur'})
+        setLoading(false)
+        return
+      }
 
       const { data: prof, error: e1 } = await supabase
         .from('profiles').select('id,user_id,pseudo,avatar_url,genre,active_character_id,is_admin').eq('user_id', session.user.id).maybeSingle()
@@ -197,15 +208,15 @@ export default function DashboardPage() {
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-slate-950/30 via-slate-900/25 to-slate-950/60" />
 
       {/* Carte du Maraudeur : présences sur le fond, sans bloquer les clics */}
-      <MaraudersPresence />
+      {profile?.user_id && <MaraudersPresence />}
 
       <div className="absolute right-3 top-3 z-40 flex flex-col items-end gap-2 sm:right-8 sm:top-6">
         <button
           type="button"
-          onClick={async () => { await supabase.auth.signOut(); router.push('/auth') }}
+          onClick={async()=>{if(!guest) await supabase.auth.signOut(); router.push('/')}}
           className="rounded-full border border-white/25 bg-white/25 backdrop-blur-md px-3 py-1.5 text-white/90 text-md hover:bg-white/20 focus:outline-none"
         >
-          Se déconnecter
+          {guest?'Se connecter':'Se déconnecter'}
         </button>
 
         <div className="flex items-center gap-2">
@@ -222,7 +233,7 @@ export default function DashboardPage() {
               <path d="M8 21h8m-4-4v4M7 4h10v8a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 3 4m10-6h3v2a4 4 0 0 1-3 4" />
             </svg>
           </a>
-          <NotificationsWidget />
+          {profile?.user_id && <NotificationsWidget />}
         </div>
       </div>
 
@@ -244,7 +255,7 @@ export default function DashboardPage() {
             {/* Avatar central */}
             <div className="relative mx-auto"
               style={{ width: 'var(--portrait-size)', height: 'var(--portrait-size)' }}>
-              {displayAvatar ? (
+              {guest ? <a href="/rp" className="absolute inset-0 grid place-content-center rounded-full bg-[#1a1025ce] text-center font-serif text-amber-100 ring-1 ring-amber-100/60 hover:bg-[#312140]"><span className="text-xl">⭒ Always ⭒</span><span className="mt-1 text-xs">Explorer les RP →</span></a> : displayAvatar ? (
                 <a
                   href={displayAvatar}
                   target="_blank"
@@ -372,7 +383,7 @@ export default function DashboardPage() {
                         <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white"></span>
                       )}
                     </div>
-                    <span className="absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/60 text-white text-[11px] opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
+                    <span style={guest?{opacity:1}:undefined} className="absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 px-2 py-0.5 rounded-md bg-black/60 text-white text-[11px] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition whitespace-nowrap">
                       {a.label}
                     </span>
                   </button>

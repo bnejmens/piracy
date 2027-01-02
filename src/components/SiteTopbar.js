@@ -1,4 +1,5 @@
 'use client'
+import {visitorKey} from '@/lib/visitor'
 
 import { activeCharacter as resolveActive, activateCharacter } from '@/lib/characters.mjs'
 
@@ -17,7 +18,7 @@ const QUICK_LINKS = [
   { href: '/members', label: 'Membres' },
   { href: '/randomvava', label: 'Random Vava' },
   { href: '/offrecords', label: 'OffRecords' },
-  { href: '/wiki', label: 'Wiki & chronologie' },
+  { href: '/wiki?view=forum', label: 'Wiki & chronologie' },
   { href: '/dashboard', label: 'Tableau de bord' },
 ]
 
@@ -52,6 +53,7 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
     const { data: { session } } = await supabase.auth.getSession()
     setSignedIn(Boolean(session?.user?.id))
     if (!session?.user?.id) {
+      visitorKey()
       setIsAdmin(false)
       setCharacters([])
       setActiveCharacter(null)
@@ -155,7 +157,7 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
     <header ref={headerRef} className="relative z-40 shrink-0 border-b border-amber-200/30 bg-[#0d0a10] shadow-lg backdrop-blur-xl">
       <div className="mx-auto grid min-h-[64px] max-w-[1650px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-2 sm:flex sm:flex-wrap sm:gap-2 sm:px-4 sm:py-3 md:px-8">
         <h1 className="col-start-1 row-start-1 min-w-0 truncate font-serif text-lg text-amber-100 sm:mr-auto sm:text-2xl">
-          {title}
+          {signedIn===false && <Link href="/dashboard" aria-label="Tableau de bord" className="mr-3">⭒ Always ⭒</Link>}{title}
         </h1>
         <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-1">
           <div className="ml-auto flex items-center gap-1">
@@ -171,10 +173,10 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
               </button>
               <nav aria-label="RP" hidden={openMenu !== 'rp'}
                 className="absolute right-3 top-full z-50 mt-2 w-48 rounded-xl border border-amber-200/25 bg-[#302037] p-2 shadow-2xl sm:left-0 sm:right-auto">
-                {[
+                {(signedIn ? [
                   { view: 'mine', label: 'Mes RP' },
                   { view: 'others', label: 'Autres histoires' },
-                ].map(link => (
+                ] : [{view:'zones',label:'Zones RP'},{view:'others',label:'Toutes les scènes'}]).map(link => (
                   <Link key={link.view} href={`/rp?view=${link.view}`} scroll={false} onClick={closeMenus}
                     aria-current={rpView === link.view ? 'page' : undefined}
                     className="block rounded-lg px-3 py-2 text-sm text-amber-50 hover:bg-white/10 aria-[current=page]:bg-amber-200/15 aria-[current=page]:text-amber-100">
@@ -182,14 +184,14 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
                   </Link>
                 ))}
                 {signedIn && <NotificationsWidget menu onOpen={closeMenus} returnFocusRef={rpButtonRef} />}
-                <Link href="/messages" onClick={closeMenus}
+                {signedIn && <Link href="/messages" onClick={closeMenus}
                   onNavigate={onOpenMessages ? event => {
                     event.preventDefault()
                     onOpenMessages()
                   } : undefined}
                   className="block rounded-lg px-3 py-2 text-sm text-amber-50 hover:bg-white/10">
                   Mes messages reçus
-                </Link>
+                </Link>}
               </nav>
             </div>
             <div className="sm:relative">
@@ -229,7 +231,7 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
                 <>
                   <nav aria-label="Accès rapides" className="absolute right-3 top-full z-50 mt-2 max-h-[65dvh] w-60 sm:right-0 overflow-y-auto rounded-xl border border-amber-200/25 bg-[#302037] p-2 shadow-2xl">
                     {isAdmin && <Link href="/admin" onClick={closeMenus} className="block rounded-lg px-3 py-2 text-sm font-medium text-amber-200 hover:bg-white/10">Administration</Link>}
-                    {QUICK_LINKS.filter(link => link.href !== pathname || link.href === '/rp').map(link => (
+                    {QUICK_LINKS.filter(link => (signedIn || !['/profile','/randomvava'].includes(link.href)) && (link.href !== pathname || link.href === '/rp')).map(link => (
                       <Link key={link.href} href={link.href} onClick={closeMenus} className="block rounded-lg px-3 py-2 text-sm text-amber-50 hover:bg-white/10">
                         {link.label}
                       </Link>
@@ -317,8 +319,8 @@ export default function SiteTopbar({ title, rpView, onOpenMessages }) {
           )}
         </div>}
         {signedIn === false && pathname !== '/auth' && pathname !== '/' && (
-          <Link href="/auth" className="col-start-2 row-start-1 rounded-lg px-2 py-2 text-xs text-amber-100 hover:bg-white/10 sm:text-sm">
-            Connexion
+          <Link href="/" className="col-start-2 row-start-1 rounded-lg px-2 py-2 text-xs text-amber-100 hover:bg-white/10 sm:text-sm">
+            Visiteur · Connexion
           </Link>
         )}
         </div>

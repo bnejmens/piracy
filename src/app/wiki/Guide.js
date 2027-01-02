@@ -17,11 +17,11 @@ export default async function Guide({name}) {
     <small>Always  ✦  {guide.label}</small>
     <h1>{guide.title}</h1>
     <p className={styles.lead}>{guide.intro}</p>
-    <a className={styles.action} href="/visite">Entrer en visite libre →</a>
+    <a className={styles.action} href="/dashboard">Entrer sur le forum →</a>
     </div>
     {name==='univers' && <><h2>Explore les scènes RP</h2><Zones /></>}
     {name==='personnages' && !!scenarios.length && <section id="scenarios"><h2>Scénarios et préliens</h2><Shelf cards={scenarios}/></section>}
-    {name==='fonctionnement' && <><h2>Essaie la liseuse et l’éditeur</h2><Zones /></>}
+    {name==='fonctionnement' && <><h2>Découvre les scènes RP</h2><Zones /></>}
     <article className={styles.chapters}>
     {guide.chapters.map(([title,body])=><section key={title}><h2>{title}</h2><p>{body}</p></section>)}
     <a className={styles.action} href={name==='rejoindre'?'/#inscription':'/rejoindre'}>{name==='rejoindre'?'Créer mon compte':'Rejoindre Always'} →</a>

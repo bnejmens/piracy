@@ -274,11 +274,11 @@ useEffect(() => {
         setMe(null)
       }
 
-      const { data: cardsRows, error: cardsErr } = await supabase
+      const { data: cardsRows, error: cardsErr } = session ? await supabase
         .from('cards')
         .select('id, owner_id, status, title, description, category, subcategory, sub_subcategory, category_paths, rarity, image_url, created_at')
         .order('created_at', { ascending: false })
-        .limit(5000)
+        .limit(5000) : await supabase.rpc('always_wiki_public').order('title')
       if (cardsErr) console.error(cardsErr)
       if (!ignore) setCards(cardsRows || [])
 
@@ -428,7 +428,7 @@ const isCollected = (id) => collectedSet.has(id)
     }
   }
 
-  const canEditOrDelete = (card) => isAdmin || card.owner_id === session?.user?.id
+  const canEditOrDelete = (card) => isAdmin || !!session && card.owner_id === session?.user?.id
   const onDelete = async (card) => {
     if (!canEditOrDelete(card)) return
     if (!confirm(`Supprimer la carte « ${card.title} » ?`)) return
@@ -482,7 +482,7 @@ setTree(seedTree())
               className="rounded-lg border border-amber-200/40 px-2 py-1 text-xs text-amber-100 aria-pressed:bg-amber-200/20">
               {reviewOnly ? 'Retour au wiki' : 'À valider · ' + pendingCount}
             </button>}
-            <Link href="/wiki/create" className="rounded-lg bg-amber-300 text-slate-900 text-xs font-medium px-2.5 py-1 hover:bg-amber-200">+ Créer</Link>
+{session ?             <Link href="/wiki/create" className="rounded-lg bg-amber-300 text-slate-900 text-xs font-medium px-2.5 py-1 hover:bg-amber-200">+ Créer</Link> : <Link className="text-sm text-amber-200" href="/wiki">Index du wiki</Link>}
           </header>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3">
@@ -557,12 +557,12 @@ setTree(seedTree())
               </div>
             ))}
 
-            <div className="mt-2 p-3 rounded-lg border border-white/15 bg-white/5">
+{session &&             <div className="mt-2 p-3 rounded-lg border border-white/15 bg-white/5">
               <label className="flex items-center gap-2 text-white/80 text-sm">
                 <input type="checkbox" checked={dimUncollected} onChange={e=>setDimUncollected(e.target.checked)} />
                 Griser les cartes non collectées
               </label>
-            </div>
+            </div>}
           </div>
         </section>
 
@@ -610,7 +610,7 @@ setTree(seedTree())
           }`}
         />
 
-        {(isAdmin || card.owner_id === session?.user?.id) && card.status !== 'published' &&
+        {(isAdmin || !!session && card.owner_id === session?.user?.id) && card.status !== 'published' &&
           <span className="absolute left-2 top-2 rounded-md bg-[#21182c] px-2 py-1 text-xs text-amber-100">{statusLabels[card.status]}</span>}
         <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/60 to-transparent">
           <div className="flex items-center justify-between gap-2">
@@ -626,7 +626,7 @@ setTree(seedTree())
       </button>
 
       {/* Collecter / décollecter sans ouvrir */}
-      <button
+{session &&       <button
         type="button"
         disabled={!session}
         onClick={(e) => {
@@ -642,7 +642,7 @@ setTree(seedTree())
         } disabled:cursor-not-allowed`}
       >
         {collected ? '✓ Collectée' : 'Non collectée'}
-      </button>
+      </button>}
     </div>
   )
 })}
@@ -672,10 +672,10 @@ setTree(seedTree())
                 <span className="text-xs text-white/70">• {new Date(viewing.created_at).toLocaleDateString()}</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {(isAdmin || viewing.owner_id === session?.user?.id) &&
+                {(isAdmin || !!session && viewing.owner_id === session?.user?.id) &&
                   <span role="status" className="text-sm text-amber-100">{statusLabels[viewing.status]}</span>}
                 {isAdmin && <CardReview card={viewing} onChange={reviewed} />}
-                {(isAdmin || viewing.owner_id === session?.user?.id) && (
+                {(isAdmin || !!session && viewing.owner_id === session?.user?.id) && (
                   <>
                     <Link href={`/wiki/edit/${viewing.id}`} className="rounded-md border border-white/25 bg-white/10 px-2 py-1 text-white/90 text-sm hover:bg-white/20">Éditer</Link>
                     <button onClick={() => onDelete(viewing)} className="rounded-md border border-red-300/40 bg-red-500/20 px-2 py-1 text-red-100 text-sm hover:bg-red-500/30">Supprimer</button>
@@ -699,7 +699,7 @@ setTree(seedTree())
                   {viewing.description || '—'}
                 </div>
 
-                <div className="pt-2">
+{session &&                 <div className="pt-2">
                   <button
                     onClick={() => toggleCollect(viewing)}
                     className={`rounded-md px-3 py-1.5 border text-sm ${
@@ -710,7 +710,7 @@ setTree(seedTree())
                   >
                     {isCollected(viewing.id) ? 'Retirer de ma collection' : 'Ajouter à ma collection'}
                   </button>
-                </div>
+                </div>}
               </div>
             </div>
 

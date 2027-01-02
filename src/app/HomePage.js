@@ -142,7 +142,7 @@ export default function HomePage({ alternate = false }) {
                 Discord<span className="sr-only"> (nouvel onglet)</span>
               </a>
             </nav>
-            {mode === 'login' && <a href="/visite" className="my-4 flex items-center justify-between rounded-xl border border-amber-100/35 bg-cover bg-center px-4 py-4 font-serif text-lg text-amber-50 hover:border-amber-100" style={{backgroundImage:'linear-gradient(90deg,#140c22ef,#27183466),url(/images/dashboard-window.webp)'}}>Visiter le forum sans compte <span aria-hidden="true">→</span></a>}
+            {mode === 'login' && <a href="/dashboard" className="my-4 flex items-center justify-between rounded-xl border border-amber-100/35 bg-cover bg-center px-4 py-4 font-serif text-lg text-amber-50 hover:border-amber-100" style={{backgroundImage:'linear-gradient(90deg,#140c22ef,#27183466),url(/images/dashboard-window.webp)'}}>Entrer sans compte <span aria-hidden="true">→</span></a>}
             {mode === 'checking' ? <p role="status">Vérification de la connexion…</p>
               : mode === 'sent' || mode === 'done' ? (
                 <div className="space-y-5 text-center" role="status">

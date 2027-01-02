@@ -65,7 +65,7 @@ export default function PostHeader({ number, knownAuthor, authorCharacterId, cre
       </button>
       <div className="min-w-0 leading-tight">
         <div className="break-words font-semibold">{name}</div>
-        <div className="text-xs opacity-70">{new Date(createdAt).toLocaleString()}</div>
+        <div className="text-xs opacity-70">{new Date(createdAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris'})}</div>
       </div>
       {number && <PostLink number={number} />}
     </div>
