@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import dynamic from 'next/dynamic'
@@ -28,7 +29,7 @@ export default function Visit(){
       <a href="#salon">⭒ Always ⭒</a>
       {!lobby && <a href={zone?'#scenes':'#salon'}>← {zone?'Zones RP':'Salon'}</a>}
       <SoundTrigger />
-      <a href="/">Connexion</a>
+      <Link href="/">Connexion</Link>
     </nav>
     {lobby ? <section className={s.lobby}>
       <small>Visite libre</small>

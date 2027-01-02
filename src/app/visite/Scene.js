@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import {useState} from 'react'
 import SceneWriter from '../rp/scene/SceneWriter'
 import RpPostReader,{ReaderSurface} from '@/components/RpPostReader'
@@ -46,7 +47,7 @@ export default function Scene({zone}){
         <div className="rp-preview" lang="fr" dangerouslySetInnerHTML={{__html:formatPost(p.text)}} />
       </article>)}</div>
     </div>
-    <a className={s.gold} href="/#inscription">Créer mon compte →</a>
+    <Link className={s.gold} href="/#inscription">Créer mon compte →</Link>
     {start && <ReaderSurface reading theme={theme} palette={styles.readerPalette} onClose={()=>read(null)}>
       <RpPostReader title={zone.title} themeControls={themeControls} initialPosts={posts.map(p=>({...p,html:formatPost(p.text)}))}
         startPostId={start} hasNext={false} hasPrevious={false} renderByline={byline}
