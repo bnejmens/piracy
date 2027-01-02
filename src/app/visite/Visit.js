@@ -9,7 +9,7 @@ import s from './visit.module.css'
 const Scene = dynamic(()=>import('./Scene'),{loading:()=> <p role="status">Ouverture de la scène…</p>})
 const links = [
   ['profile','Personnages','/personnages'], ['lore','Wiki & Lore','/wiki'],
-  ['rp','Scènes RP','#scenes'], ['member','Scénarios','/personnages#scenarios'], ['messages','Premiers pas','/rejoindre']
+  ['rp','Scènes RP','#scenes'], ['member','Scénarios','/personnages#scenarios'], ['msg','Premiers pas','/rejoindre']
 ]
 export default function Visit(){
   const [view,setView]=useState('')
