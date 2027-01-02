@@ -8,6 +8,7 @@ export function Book({ children }) {
   return <main className={styles.book}>
     <header><nav aria-label="Navigation publique">
       <Link href="/" className={styles.brand}>⭒ Always ⭒</Link>
+      <a className={styles.tour} href="/visite">Visiter le forum</a>
       <a href="/wiki">Wiki &amp; Lore</a>
       {Object.entries(guides).map(([key,g]) => <a key={key} href={'/'+key}>{g.label}</a>)}
       <Link href="/">Connexion</Link>

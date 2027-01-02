@@ -1,0 +1,41 @@
+.visit{min-height:100dvh;color:#fff4dc;background:linear-gradient(#130e2055,#11091788),var(--art) center/cover fixed,#201629;overflow-wrap:anywhere}
+.top,.lobby,.map,.scene{margin:auto;padding:1rem clamp(1rem,4vw,4rem)}
+.top{display:flex;align-items:center;gap:clamp(.65rem,2vw,2rem);background:#100c15e8;border-bottom:1px solid #edcd8c44;font-size:.92rem;flex-wrap:wrap}
+.top a:first-child{margin-right:auto;font:1.55rem Georgia,serif}
+.top a:hover,.map>a:hover{text-decoration:underline}
+.visit a:focus-visible,.visit button:focus-visible{outline:2px solid #ffe4a8;outline-offset:3px}
+.lobby,.map{min-height:calc(100dvh - 74px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;text-shadow:0 2px 12px #100719,0 1px 5px #100719}
+.lobby>small,.map>small,.scene>small{font-size:.77rem;letter-spacing:.18em;text-transform:uppercase;color:#ffe1a0}
+.visit h1{font:clamp(2rem,4vw,3.55rem)/1.15 Georgia,serif;margin:.5rem 0 1rem}
+.orbit{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;width:min(95%,620px);gap:clamp(1rem,5vh,4rem) 0;margin:2vh 0 5vh}
+.orbit a{display:grid;justify-items:center;gap:.45rem;width:100%}
+.orbit a:nth-child(3){grid-area:1/2/3/3}
+.orbit img{width:clamp(68px,13vh,124px);max-width:85%;aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 5px 10px #0e051b95);transition:transform .25s}
+.orbit a:nth-child(3) img{width:clamp(100px,21vh,196px);max-width:96%}
+.orbit span{font-size:clamp(.74rem,2vw,.95rem);padding:.32rem .7rem;border-radius:20px;background:#1a1025df;border:1px solid #edcd8c60}
+.orbit a:hover img,.zone:hover img{transform:scale(1.07)}
+.gold{display:inline-block;background:#efcf91;color:#271a31;font-weight:600;padding:.75rem 1.3rem;border-radius:.75rem;text-shadow:none;box-shadow:0 4px 20px #170f2144}
+.gold:hover{background:#ffe5ac}
+.zones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin:1.25rem 0 2rem;width:100%}
+.map{max-width:1320px}
+.zone{position:relative;display:flex;align-items:end;isolation:isolate;overflow:hidden;border:1px solid #efcc9466;border-radius:1rem;background:#231930;aspect-ratio:4/5;box-shadow:0 12px 30px #09071466;text-align:left}
+.zone img{object-fit:cover;z-index:-2;transition:transform .45s}
+.zone:before{content:'';position:absolute;inset:0;background:linear-gradient(transparent 25%,#110b1ae8 95%);z-index:-1}
+.zone div{padding:clamp(.7rem,1.3vw,1.4rem)}
+.zone strong{display:block;color:#ffedc5;font:clamp(1.25rem,1.95vw,1.8rem)/1.1 Georgia,serif;margin-bottom:.3rem}
+.zone span{color:white;font-size:.88rem}
+.scene{max-width:1500px;background:#140e20ad;min-height:calc(100dvh - 74px)}
+.scene>h1{font-size:clamp(1.8rem,3vw,2.4rem);margin:.35rem 0}
+.scene>p{font-size:.9rem;color:#f6dfc3}
+.split{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:1.25rem;margin:1.2rem 0;align-items:start}
+.editor,.feed article{border-radius:1rem;border:1px solid #edcf964a;background:#21182aec;backdrop-filter:blur(16px);min-width:0}
+.editor{overflow:hidden}
+.feed{display:grid;gap:1rem}
+.feed article{padding:1.15rem;background:#352d40ee}
+.feed article>div:first-child,.author{display:flex;align-items:center;gap:.65rem}
+.author span{display:grid;place-items:center;width:2.4rem;height:2.4rem;border-radius:50%;background:#513752;color:#f3d9a8;font:1.3rem Georgia;border:1px solid #e8c99977}
+.feed button{margin-left:auto;cursor:pointer;border:1px solid #edcf9666;padding:.4rem .7rem;border-radius:.6rem;font-size:.84rem}
+.feed article>div+div{margin-top:1rem;line-height:1.75;text-align:justify;hyphens:auto}
+@media(max-width:850px){.zones{grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.zone{aspect-ratio:1.35}.split{display:flex;flex-direction:column-reverse}.split>*{width:100%}}
+@media(max-width:540px){.zone{aspect-ratio:4/5}.zone strong{font-size:1.15rem}.zone span{font-size:.76rem}.orbit{width:100%}.orbit span{padding:.32rem .4rem}.top{font-size:.78rem;padding:.65rem}.top a:first-child{font-size:1.1rem}.visit{background-attachment:scroll}.scene{padding:.85rem}}
+@media(prefers-reduced-motion:reduce){.zone img,.orbit img{transition:none}}

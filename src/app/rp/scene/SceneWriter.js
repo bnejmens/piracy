@@ -12,7 +12,7 @@ import { countWords, useRpDraft } from './useRpDraft'
 import ColorPalette from '@/components/ColorPalette'
 import { formatPost } from './postContent'
 
-export default function SceneWriter({ draftKey, theme, themeControls, activeTopic, dialogueColor, onSubmitPost, initialText = '', onCancelEdit }) {
+export default function SceneWriter({ demo = false, draftKey, theme, themeControls, activeTopic, dialogueColor, onSubmitPost, initialText = '', onCancelEdit }) {
   const editing = Boolean(onCancelEdit)
   const { draft, save: setRaw } = useRpDraft(draftKey, initialText)
   const raw = draft.value
@@ -108,8 +108,8 @@ export default function SceneWriter({ draftKey, theme, themeControls, activeTopi
 
   async function submit() {
     if (lock.current || publishing || !raw.trim()) return
-    if (!navigator.onLine) {setNotice('Hors connexion. Ton texte reste dans l’éditeur.');return}
-    if (draft.error && !window.confirm('Le brouillon local est en conflit ou indisponible. Envoyer le texte affiché ?')) return
+    if (!demo && !navigator.onLine) {setNotice('Hors connexion. Ton texte reste dans l’éditeur.');return}
+    if (!demo && draft.error && !window.confirm('Le brouillon local est en conflit ou indisponible. Envoyer le texte affiché ?')) return
     lock.current=true
     setNotice('')
     setPublishing(true)
@@ -259,7 +259,7 @@ onVimeo={() => {
             className="rounded-lg border border-current/20 px-3 py-2 text-sm disabled:opacity-50">Prévisualiser</button>
           <button type="button" onClick={submit} disabled={!raw.trim() || publishing}
             className={expanded ? styles.publish : 'rounded-lg bg-amber-300 px-3 py-2 font-medium text-slate-900 hover:bg-amber-200 disabled:opacity-50'}>
-            {editing ? (publishing ? 'Enregistrement…' : 'Enregistrer') : (publishing ? 'Publication…' : 'Publier')}
+            {demo ? 'Lire avec ma réponse' : editing ? (publishing ? 'Enregistrement…' : 'Enregistrer') : (publishing ? 'Publication…' : 'Publier')}
           </button>
         </div>
       </footer>
@@ -285,7 +285,7 @@ onVimeo={() => {
             <button type="button" aria-pressed={quiet} onClick={()=>setQuiet(!quiet)} title="Afficher ou masquer la mise en forme">{quiet?'Outils':'Masquer les outils'}</button>
             <button type="button" aria-label="Réduire le texte" disabled={size <= 15} onClick={() => setSize(size - 2)}>A−</button>
             <button type="button" aria-label="Agrandir le texte" disabled={size >= 29} onClick={() => setSize(size + 2)}>A+</button>
-            <button type="button" aria-expanded={music} onClick={() => { setMusicLoaded(true); setMusic(!music) }}>♫ Playlists</button>
+            {!demo && <button type="button" aria-expanded={music} onClick={() => { setMusicLoaded(true); setMusic(!music) }}>♫ Playlists</button>}
             <SoundTrigger />
             <button type="button" onClick={() => resize(false)}>Réduire</button>
           </div>

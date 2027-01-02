@@ -208,8 +208,8 @@ export default function RpPostReader({ themeControls, musicOpen, openMusic, fold
             <button type="button" aria-label="Réglages de lecture" title="Police, interligne, largeur et alignement" aria-expanded={settings} onClick={()=>{layoutAnchor.current=currentPassage(scrollRef.current);setSettings(!settings)}}>Aa</button>
             <div className={styles.ambience} ref={audioRef}>
               <button id="reader-audio-toggle" type="button" ref={audioButton} title="Ambiance sonore et playlists"
-                aria-label="Ambiance sonore et playlists" aria-expanded={Boolean(audioMenu || musicOpen)}
-                onClick={() => musicOpen ? foldMusic() : setAudioMenu(!audioMenu)}>♫</button>
+                aria-label={openMusic ? "Ambiance sonore et playlists" : "Ambiance sonore"} aria-expanded={Boolean(audioMenu || musicOpen)}
+                onClick={() => !openMusic ? setIsOpen(true) : musicOpen ? foldMusic() : setAudioMenu(!audioMenu)}>♫</button>
               {audioMenu && <div className={styles.soundMenu}>
                 <button type="button" onClick={() => { setAudioMenu(false); audioButton.current.focus(); setIsOpen(true) }}>Ambiance sonore</button>
                 <button type="button" onClick={() => { setAudioMenu(false); audioButton.current.focus(); openMusic() }}>Playlists</button>

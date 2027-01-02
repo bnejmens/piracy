@@ -35,3 +35,14 @@
   .portrait {float:none;display:block;width:auto;max-width:100%;margin:0 auto 1.5rem}
   .book p,.prose {font-size:1.05rem}
 }
+
+.book .tour{padding:.52rem .9rem;border:1px solid #e8c18080;background:#e8c18016;border-radius:2rem}
+.book .hero{border:1px solid #e8c18055;border-radius:1.3rem;box-shadow:0 12px 40px #10071966;background-size:cover;background-position:center;padding:clamp(1.35rem,4vw,3rem);text-shadow:0 2px 6px #100916}
+.hero small{color:#f4cd8a;letter-spacing:.14em;text-transform:uppercase}
+.hero h1{max-width:18ch}
+.hero .lead{max-width:48ch;color:#fff4ea;line-height:1.5}
+.hero .action{text-shadow:none}
+.book .chapters{max-width:none;padding:clamp(1.25rem,3vw,2.4rem)}
+.chapters section:first-child h2{margin-top:0}
+.chapters p{max-width:76ch}
+@media(max-width:800px){.book header nav{gap:.7rem 1rem;font-size:.84rem}.book .brand{width:auto}.hero .lead{font-size:1.05rem}.book .hero{background-position:60% center}}
